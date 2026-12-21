@@ -1,0 +1,10 @@
+import {
+  "ApolloWater/moonfdtd" @fd,
+  "moonbitlang/core/math",
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "js": { "format": "esm" } },
+)
