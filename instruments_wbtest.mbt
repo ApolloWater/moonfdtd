@@ -89,3 +89,39 @@ test "vacuum plane pulse transports equal integrated flux at two cuts" {
     assert_true((mean[440] * 255.0 - e).abs() < 1.0e-11)
   }
 }
+
+///|
+test "interior strokes protect CPML and frames validate storage" {
+  let g = Grid::new(32, 32, 0.6, 6, mode=TEz)
+  for square in [true, false] {
+    g.brush(7, 7, 5, 4.0, interior=true, square~)
+    assert_true(g.index_at(6, 7) == 2.0 && g.index_at(5, 7) == 1.0)
+  }
+  assert_true(
+    try {
+      g.advance(-1)
+      false
+    } catch {
+      Signal => true
+      _ => false
+    },
+  )
+  assert_true(
+    try {
+      g.energy_frame([])
+      false
+    } catch {
+      Geometry => true
+      _ => false
+    },
+  )
+  assert_true(
+    try {
+      g.average(FixedArray::make(1024, 0.0), 1.1)
+      false
+    } catch {
+      Signal => true
+      _ => false
+    },
+  )
+}

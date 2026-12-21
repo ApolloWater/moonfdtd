@@ -1,6 +1,7 @@
 ///|
 /// All dimensions are in cells. Box and rails start at a corner.
-/// Other primitives use their centre. Positive y follows row order.
+/// Disk and lens use the centre. Slits start at the screen midline,
+/// lattice at the first hole. Positive y follows row order.
 pub(all) enum Shape {
   Box(Int32, Int32)
   Disk(Int32)
@@ -20,6 +21,7 @@ pub fn Grid::paint(
   shape : Shape,
   epsilon : Double,
   pec~ : Bool = false,
+  interior~ : Bool = false,
 ) -> Unit raise Invalid {
   if !(epsilon >= 1.0 && epsilon <= 1.0e8) ||
     x < 0 ||
@@ -87,23 +89,17 @@ pub fn Grid::paint(
       (-d, (cols - 1) * period + d, -d, (rows - 1) * period + d)
     }
   }
-  let margin = if self.periodic_y { 0 } else { 1 }
+  let edge = if interior && self.pml > 1 { self.pml } else { 1 }
+  let margin = if self.periodic_y { 0 } else { edge }
+  let x0 = if x + l < edge { edge } else { x + l }
+  let x1 = if x + r >= self.nx - edge { self.nx - edge } else { x + r + 1 }
+  let y0 = if y + b < margin { margin } else { y + b }
+  let y1 = if y + t >= self.ny - margin { self.ny - margin } else { y + t + 1 }
   let start = if self.poles.is_empty() { 1 } else { 0 }
   for pass in start..<2 {
-    for
-      j in (if y + b < margin { margin } else { y + b })..<(if y + t >=
-        self.ny - margin {
-        self.ny - margin
-      } else {
-        y + t + 1
-      }) {
+    for j in y0..<y1 {
       let v = j - y
-      for
-        i in (if x + l < 1 { 1 } else { x + l })..<(if x + r >= self.nx - 1 {
-          self.nx - 1
-        } else {
-          x + r + 1
-        }) {
+      for i in x0..<x1 {
         let u = i - x
         let inside = match shape {
           Box(_, _) => true
@@ -147,10 +143,11 @@ pub fn Grid::brush(
   r : Int32,
   epsilon : Double,
   pec~ : Bool = false,
+  interior~ : Bool = false,
   square~ : Bool = false,
 ) -> Unit raise Invalid {
   if !square {
-    self.paint(x, y, Disk(r), epsilon, pec~)
+    self.paint(x, y, Disk(r), epsilon, pec~, interior~)
     return
   }
   if r < 0 || r > 32000 || x < 0 || x >= self.nx || y < 0 || y >= self.ny {
@@ -160,7 +157,7 @@ pub fn Grid::brush(
   let j = if y < r { 0 } else { y - r }
   let w = if x + r >= self.nx { self.nx - i } else { x + r + 1 - i }
   let h = if y + r >= self.ny { self.ny - j } else { y + r + 1 - j }
-  self.paint(i, j, Box(w, h), epsilon, pec~)
+  self.paint(i, j, Box(w, h), epsilon, pec~, interior~)
 }
 
 ///|

@@ -1,3 +1,11 @@
+// Avoid constructing one probe record per pixel on bulk exports.
+///|
+fn Grid::edge_square(self : Grid, k : Int32, low : Int32) -> Double {
+  let u = self.u[k] + self.u[k - 1]
+  let v = self.v[k] + self.v[low]
+  0.25 * (u * u + v * v)
+}
+
 ///|
 pub struct Reading {
   scalar : Double
@@ -54,9 +62,10 @@ pub fn Grid::average(
   } else {
     let m = if self.periodic_y { 0 } else { 1 }
     for y in m..<(self.ny - m) {
+      let dy = if y == 0 { self.nx * (1 - self.ny) } else { self.nx }
       for x in 1..<(self.nx - 1) {
         let k = y * self.nx + x
-        out[k] += weight * (self.read_cell(k).electric2 - out[k])
+        out[k] += weight * (self.edge_square(k, k - dy) - out[k])
       }
     }
   }
@@ -73,9 +82,16 @@ pub fn Grid::energy_frame(
   let m = if self.periodic_y { 0 } else { 1 }
   out.fill(0.0)
   for y in m..<(self.ny - m) {
+    let dy = if y == 0 { self.nx * (1 - self.ny) } else { self.nx }
     for x in 1..<(self.nx - 1) {
       let k = y * self.nx + x
-      out[k] = self.read_cell(k).energy
+      let a = self.f[k] * self.f[k]
+      let b = self.edge_square(k, k - dy)
+      out[k] = if self.mode == TMz {
+        0.5 * (self.eps[k] * a + b)
+      } else {
+        0.5 * (self.eps[k] * b + a)
+      }
     }
   }
 }
