@@ -10,3 +10,8 @@ docs/
 _build/
 target/
 .local/
+*.png
+*.jpg
+*.jpeg
+*.zip
+__pycache__/
