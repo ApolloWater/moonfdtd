@@ -113,3 +113,83 @@ test "periodic zero stretch wraps the last half cell without division" {
   assert_true(g.sample(20, 4).is_finite())
   assert_true(g.sample(20, 0) == g.sample(20, 4))
 }
+
+// The leapfrog invariant pairs the two half steps on either side of Ez or Hz.
+
+///|
+fn invariant(g : Grid) -> Double {
+  let mut sum = 0.0
+  let te = g.mode == TEz
+  for y in 0..<g.ny {
+    for x in 0..<g.nx {
+      let k = y * g.nx + x
+      let e = if te { 1.0 } else { g.eps[k] }
+      sum += e * g.f[k] * g.f[k]
+      if x + 1 < g.nx {
+        let mu = if te { (g.eps[k] + g.eps[k + 1]) / 2.0 } else { 1.0 }
+        sum += g.u[k] * (mu * g.u[k] + g.dt * (g.f[k + 1] - g.f[k]))
+      }
+      if y + 1 < g.ny {
+        let mu = if te { (g.eps[k] + g.eps[k + g.nx]) / 2.0 } else { 1.0 }
+        sum += g.v[k] * (mu * g.v[k] + g.dt * (g.f[k + g.nx] - g.f[k]))
+      }
+    }
+  }
+  sum
+}
+
+///|
+test "lossless heterogeneous cavity conserves staggered energy" {
+  for mode in [TMz, TEz] {
+    let g = Grid::new(31, 27, 0.68, 0, mode~)
+    for y in 1..<26 {
+      g.medium(16, y, 2.25)
+    }
+    g.add(14, 10, 1.0)
+    for _ in 0..<240 {
+      g.step()
+    }
+    assert_true((invariant(g) - 1.0).abs() < 1.0e-11)
+  }
+}
+
+///|
+test "PEC blocks transmission in both polarizations" {
+  for mode in [TMz, TEz] {
+    let g = Grid::new(41, 31, 0.6, 6, mode~)
+    for y in 1..<30 {
+      g.medium(20, y, 1.0, pec=true)
+    }
+    g.add(14, 15, 1.0)
+    for _ in 0..<90 {
+      g.step()
+      assert_true(g.sample(26, 15) == 0.0)
+    }
+  }
+}
+
+///|
+test "Lorentz and Drude steady-state complex susceptibility" {
+  for w0 in [0.0, 0.35] {
+    let g = Grid::new(9, 9, 0.5, 0)
+    g.disperse(4, 4, 0.32, w0, 0.08)
+    let w = 2.0 * 3.141592653589793 / 40.0
+    let mut re = 0.0
+    let mut im = 0.0
+    for n in 0..<2400 {
+      let phase = w * n.to_double() * g.dt
+      // Force a prescribed field to isolate the material response.
+      g.f[40] = @math.cos(phase)
+      if n >= 1600 {
+        re += g.poles[0].p * @math.cos(phase) / 400.0
+        im -= g.poles[0].p * @math.sin(phase) / 400.0
+      }
+      g.centers()
+    }
+    let a = w0 * w0 - w * w
+    let b = 0.08 * w
+    let strength = 0.32 * 0.32 / (a * a + b * b)
+    assert_true((re - strength * a).abs() < 0.005)
+    assert_true((im + strength * b).abs() < 0.005)
+  }
+}

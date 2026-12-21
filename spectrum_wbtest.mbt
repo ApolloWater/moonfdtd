@@ -50,3 +50,39 @@ test "a centered radiator is invariant under quarter turns" {
   let b = box.far(1.5707963267948966).magnitude()
   assert_true(a > 0.01 && (a - b).abs() < 1.0e-10)
 }
+
+///|
+test "separate probe positions, output selection and record lengths" {
+  let g = Grid::new(28, 24, 0.6, 5)
+  let cells = [(9, 12), (14, 12), (19, 12)]
+  let p = Ports::new(g, cells, 0.4)
+  let q = Ports::new(g, cells, 0.4)
+  for pt in cells {
+    g.add(pt.0, pt.1, 1.0)
+  }
+  q.record()
+  assert_true(
+    try {
+      ignore(p.scatter(q))
+      false
+    } catch {
+      Reference => true
+      _ => false
+    },
+  )
+  g.add(9, 12, -0.2)
+  g.add(19, 12, -0.7)
+  p.record()
+  let s = p.scatter(q, output=2)
+  assert_true((s.s11.re + 0.2).abs() < 1.0e-12)
+  assert_true((s.s21.re - 0.3).abs() < 1.0e-12)
+  assert_true(
+    try {
+      ignore(p.read(3))
+      false
+    } catch {
+      Outside => true
+      _ => false
+    },
+  )
+}

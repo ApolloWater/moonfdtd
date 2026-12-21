@@ -1,0 +1,38 @@
+name: Solver checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh -o "$RUNNER_TEMP/install-moon.sh"
+          bash "$RUNNER_TEMP/install-moon.sh"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Compile and test each target
+        run: |
+          moon version --all
+          for target in native wasm-gc js; do
+            moon check --target "$target" --frozen --deny-warn
+            moon build --target "$target" --release --frozen --deny-warn
+            moon test --target "$target" --frozen --deny-warn
+            moon run examples/pulse --target "$target" --frozen --deny-warn
+          done
+      - name: Check analytic references and cross-target drift
+        run: python3 verification/check.py
+      - name: Exercise both browser engines
+        run: |
+          python3 web/build.py
+          node verification/engines.mjs
+      - name: Inspect package
+        run: moon package --list --frozen
