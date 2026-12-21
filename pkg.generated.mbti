@@ -15,9 +15,17 @@ pub suberror Invalid {
   Outside
   Material
   Signal
+  Reference
 }
 
 // Types and methods
+pub struct Contour {
+  // private fields
+}
+pub fn Contour::far(Self, Double) -> Phasor raise Invalid
+pub fn Contour::new(Grid, Int32, Int32, Int32, Int32, Double) -> Self raise Invalid
+pub fn Contour::record(Self) -> Unit
+
 pub struct Grid {
   nx : Int32
   ny : Int32
@@ -40,11 +48,33 @@ pub(all) enum Mode {
   TEz
 }
 
+pub(all) struct Phasor {
+  re : Double
+  im : Double
+}
+pub fn Phasor::magnitude(Self) -> Double
+pub fn Phasor::phase(Self) -> Double
+pub fn Phasor::ratio(Self, Self) -> Self raise Invalid
+
 pub struct Plane {
   // private fields
 }
 pub fn Plane::new(Grid, Int32, Int32, Int32, Int32) -> Self raise Invalid
 pub fn Plane::step(Self, Double) -> Unit raise Invalid
+
+pub struct Ports {
+  omega : Double
+  // private fields
+}
+pub fn Ports::new(Grid, Array[(Int32, Int32)], Double) -> Self raise Invalid
+pub fn Ports::read(Self, Int32) -> Phasor raise Invalid
+pub fn Ports::record(Self) -> Unit
+pub fn Ports::scatter(Self, Self, output? : Int32) -> Scattering raise Invalid
+
+pub struct Scattering {
+  s11 : Phasor
+  s21 : Phasor
+}
 
 // Type aliases
 

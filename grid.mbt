@@ -14,6 +14,7 @@ pub suberror Invalid {
   Outside
   Material
   Signal
+  Reference
 }
 
 ///|
