@@ -101,6 +101,12 @@ fn echo_peak(pml : Int32) -> Double raise @fd.Invalid {
 
 ///|
 fn measure() -> Unit raise @fd.Invalid {
+  for mode in [@fd.TMz, @fd.TEz] {
+    for m in [14, 20, 24] {
+      dielectric(mode, m.to_double() * 2.0 * PI / 800.0, 0.105)
+    }
+    dielectric(mode, 20.0 * 2.0 * PI / 800.0, 0.14)
+  }
   let empty = slab(1.0)
   for index in [1.5, 1.7] {
     for i, p in slab(index) {
@@ -133,4 +139,49 @@ fn measure() -> Unit raise @fd.Invalid {
 ///|
 fn main {
   try! measure()
+}
+
+// Recover local complex permittivity from three adjacent field phasors.
+
+///|
+fn dielectric(
+  mode : @fd.Mode,
+  w : Double,
+  plasma : Double,
+) -> Unit raise @fd.Invalid {
+  let g = @fd.Grid::new(140, 5, 0.4, 20, periodic_y=true, mode~)
+  for x in 54..<98 {
+    for y in 0..<5 {
+      g.medium(x, y, 1.4)
+    }
+  }
+  for x in 54..<98 {
+    for y in 0..<5 {
+      g.disperse(x, y, 0.055, 0.0, 0.04)
+      g.disperse(x, y, plasma, 0.24, 0.048)
+    }
+  }
+  let p = @fd.Ports::new(g, [(60, 2), (61, 2), (62, 2)], w)
+  for n in 0..<5400 {
+    let t = n.to_double() * g.dt
+    let ramp = if t < 400.0 {
+      0.5 - 0.5 * @math.cos(PI * t / 400.0)
+    } else {
+      1.0
+    }
+    let v = ramp * @math.sin(t * w)
+    for y in 0..<5 {
+      g.add(32, y, v)
+    }
+    g.step()
+    if n >= 3400 {
+      p.record()
+    }
+  }
+  let a = p.read(0).ratio(p.read(1))
+  let b = p.read(2).ratio(p.read(1))
+  let re = (2.0 - a.re - b.re) / (w * w)
+  let im = -(a.im + b.im) / (w * w)
+  let key = if mode == TMz { "tm" } else { "te" }
+  println("\{key} \{w} \{re} \{im}")
 }

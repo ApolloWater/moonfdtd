@@ -20,7 +20,7 @@ def run(target):
             raise ValueError(line)
         records.setdefault(kind, []).append(row)
     if {k: len(v) for k, v in records.items()} != dict(
-            slab=10, guide=3, array=72, echo=2, cfl=1):
+            slab=10, guide=3, array=72, echo=2, cfl=1, tm=4, te=4):
         raise ValueError("incomplete measurements")
     return records
 
@@ -76,8 +76,21 @@ def array_error(rows):
     return limit("NTFF", max(errors), 0.012)
 
 
+def dispersion(rows):
+    # Continuous Drude and Lorentz susceptibilities, positive time convention.
+    errors = []
+    for w, re, im in rows:
+        eps = 1.4 + 0.055**2/(-w*w + 0.04j*w)
+        eps += 0.105**2/(0.24**2 - w*w + 0.048j*w)
+        errors.append(abs(complex(re, im) - eps))
+    return limit("permittivity", max(errors), 0.002)
+
+
 def check(data):
     result = slab(data["slab"][:5])
+    for key in ("tm", "te"):
+        result[key] = dispersion(data[key][:3])
+        reject(key + " pole strength", lambda: dispersion(data[key][3:]))
     result.update(guide(data["guide"]))
     result["NTFF"] = array_error(data["array"])
     echo = dict(data["echo"])

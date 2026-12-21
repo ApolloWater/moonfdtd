@@ -254,3 +254,40 @@ test "batched stencil matches the unsplit reference at seams and corners" {
     }
   }
 }
+
+///|
+test "multipole coupling uses a common field and a combined stability bound" {
+  for mode in [TMz, TEz] {
+    let g = Grid::new(16, 16, 0.5, 2, mode~)
+    g.disperse(8, 8, 2.0, 0.0, 0.0)
+    g.disperse(8, 8, 1.0, 0.2, 0.0)
+    assert_true(
+      try {
+        g.disperse(8, 8, 2.0, 0.0, 0.0)
+        false
+      } catch {
+        Material => true
+        _ => false
+      },
+    )
+    assert_true(
+      try {
+        g.medium(8, 8, 2.0)
+        false
+      } catch {
+        Material => true
+        _ => false
+      },
+    )
+    let k = 136
+    g.f[k] = 1.0
+    g.u[k] = 1.0
+    g.v[k] = 1.0
+    g.polarize()
+    if mode == TMz {
+      assert_true(g.f[k] == -0.25)
+    } else {
+      assert_true(g.u[k] == 0.375 && g.v[k] == 0.375)
+    }
+  }
+}

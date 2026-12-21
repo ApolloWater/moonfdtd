@@ -49,6 +49,8 @@ fn stretch(n : Int32, p : Int32, dt : Double, offset : Double) -> Stretch {
 
 ///|
 priv struct Pole {
+  axis : Int32
+  mut delta : Double
   k : Int32
   a : Double
   b : Double
@@ -82,6 +84,9 @@ pub struct Grid {
   priv cf : FixedArray[Double]
   priv cu : FixedArray[Double]
   priv cv : FixedArray[Double]
+  priv strength : FixedArray[Double]
+  priv mut max_drive : Double
+  priv mut max_res : Double
   priv poles : Array[Pole]
 }
 
@@ -132,6 +137,9 @@ pub fn Grid::new(
     cf: FixedArray::make(n, dt),
     cu: FixedArray::make(n, dt),
     cv: FixedArray::make(n, dt),
+    strength: zero(),
+    max_drive: 0.0,
+    max_res: 0.0,
     poles: [],
   }
 }
@@ -179,10 +187,8 @@ pub fn Grid::medium(
   if !(epsilon >= 1.0 && epsilon <= 1.0e8) {
     raise Material
   }
-  for pole in self.poles {
-    if pole.k == k {
-      raise Material
-    }
+  if self.locked(k) {
+    raise Material
   }
   self.eps[k] = epsilon
   self.metal[k] = pec
@@ -215,8 +221,26 @@ pub fn Grid::medium(
 }
 
 ///|
-/// P'' + gamma P' + omega0^2 P = plasma^2 Ez. Zero omega0 selects Drude.
-/// One passive pole per TMz cell. Reserve space below the leapfrog limit.
+fn Grid::locked(self : Grid, k : Int32) -> Bool {
+  if self.poles.is_empty() {
+    return false
+  }
+  if self.strength[k] > 0.0 {
+    return true
+  }
+  let n = self.nx * self.ny
+  self.mode == TEz &&
+  (
+    self.strength[k - 1] > 0.0 ||
+    self.strength[k + 1] > 0.0 ||
+    self.strength[(k + n - self.nx) % n] > 0.0 ||
+    self.strength[(k + self.nx) % n] > 0.0
+  )
+}
+
+///|
+/// Append a passive oscillator to a cell. A TEz cell contributes half
+/// its susceptibility to each incident electric edge.
 pub fn Grid::disperse(
   self : Grid,
   x : Int32,
@@ -227,29 +251,75 @@ pub fn Grid::disperse(
 ) -> Unit raise Invalid {
   let k = self.index(x, y)
   let h = self.dt
-  if self.mode != TMz ||
-    self.metal[k] ||
+  let total = self.strength[k] + plasma * plasma
+  let drive = if total > self.max_drive { total } else { self.max_drive }
+  let res = if omega0 > self.max_res { omega0 } else { self.max_res }
+  if self.metal[k] ||
     !(plasma > 0.0 &&
     omega0 >= 0.0 &&
     gamma >= 0.0 &&
     gamma * h < 2.0 &&
-    h * h * (8.0 + omega0 * omega0 + plasma * plasma) < 4.0) {
+    h * h * (8.0 + res * res + drive) < 4.0) {
     raise Material
   }
-  for pole in self.poles {
-    if pole.k == k {
+  let z = 1.0 + gamma * h / 2.0
+  let append = fn(axis : Int32, i : Int32, share : Double) {
+    self.poles.push({
+      k: i,
+      axis,
+      a: (2.0 - h * h * omega0 * omega0) / z,
+      b: (gamma * h / 2.0 - 1.0) / z,
+      drive: share * h * h * plasma * plasma / z,
+      p: 0.0,
+      prev: 0.0,
+      delta: 0.0,
+    })
+  }
+  if self.mode == TMz {
+    append(0, k, 1.0)
+  } else {
+    let w = self.nx
+    let low = (k + w * self.ny - w) % (w * self.ny)
+    if self.cu[k - 1] == 0.0 ||
+      self.cu[k] == 0.0 ||
+      self.cv[k] == 0.0 ||
+      self.cv[low] == 0.0 {
       raise Material
     }
+    append(1, k - 1, 0.5)
+    append(1, k, 0.5)
+    append(2, low, 0.5)
+    append(2, k, 0.5)
   }
-  let z = 1.0 + 0.5 * gamma * h
-  self.poles.push({
-    k,
-    a: (2.0 - h * h * omega0 * omega0) / z,
-    b: (0.5 * gamma * h - 1.0) / z,
-    drive: h * h * plasma * plasma / z,
-    p: 0.0,
-    prev: 0.0,
-  })
+  self.strength[k] = total
+  self.max_drive = drive
+  self.max_res = res
+}
+
+// All poles at a shared degree of freedom see the same old electric field.
+
+///|
+fn Grid::polarize(self : Grid) -> Unit {
+  for pole in self.poles {
+    let e = match pole.axis {
+      0 => self.f
+      1 => self.u
+      _ => self.v
+    }
+    let next = pole.a * pole.p + pole.b * pole.prev + pole.drive * e[pole.k]
+    pole.delta = next - pole.p
+    pole.prev = pole.p
+    pole.p = next
+  }
+  let inv = 1.0 / self.dt
+  for pole in self.poles {
+    let i = pole.k
+    match pole.axis {
+      0 => self.f[i] -= pole.delta * (self.cf[i] * inv)
+      1 => self.u[i] -= pole.delta * (self.cu[i] * inv)
+      _ => self.v[i] -= pole.delta * (self.cv[i] * inv)
+    }
+  }
 }
 
 ///|
@@ -280,6 +350,9 @@ fn Grid::edge_weight(self : Grid, i : Int32, j : Int32) -> Double {
 
 ///|
 fn Grid::edges(self : Grid) -> Unit {
+  if self.mode == TEz && !self.poles.is_empty() {
+    self.polarize()
+  }
   let w = self.nx
   let h = self.ny
   let m = self.pml
@@ -315,13 +388,8 @@ fn Grid::edges(self : Grid) -> Unit {
 
 ///|
 fn Grid::centers(self : Grid) -> Unit {
-  for pole in self.poles {
-    let next = pole.a * pole.p +
-      pole.b * pole.prev +
-      pole.drive * self.f[pole.k]
-    self.f[pole.k] -= (next - pole.p) / self.eps[pole.k]
-    pole.prev = pole.p
-    pole.p = next
+  if self.mode == TMz && !self.poles.is_empty() {
+    self.polarize()
   }
   let w = self.nx
   let h = self.ny
