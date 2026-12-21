@@ -1,0 +1,12 @@
+web/
+verification/
+.github/
+dist/
+examples/
+docs/
+*.html
+*_test.mbt
+*_wbtest.mbt
+_build/
+target/
+.local/
