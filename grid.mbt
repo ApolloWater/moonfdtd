@@ -36,7 +36,7 @@ fn stretch(n : Int32, p : Int32, dt : Double, offset : Double) -> Stretch {
     } else {
       (n - 1).to_double() - x
     }
-    if d < p.to_double() {
+    if p > 0 && d < p.to_double() {
       let u = 1.0 - d / p.to_double()
       let sigma = 18.0 * u * u * u / p.to_double()
       let rate = sigma + 0.04 * (1.0 - u)

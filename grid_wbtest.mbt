@@ -100,3 +100,16 @@ test "passive pole recurrence and stability" {
     assert_true(g.sample(16, 16).abs() < 0.05)
   }
 }
+
+///|
+test "periodic zero stretch wraps the last half cell without division" {
+  let g = Grid::new(40, 5, 0.6, 8, periodic_y=true)
+  for y in 0..<5 {
+    g.add(20, y, 1.0)
+  }
+  for _ in 0..<80 {
+    g.step()
+  }
+  assert_true(g.sample(20, 4).is_finite())
+  assert_true(g.sample(20, 0) == g.sample(20, 4))
+}
