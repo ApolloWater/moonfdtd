@@ -37,9 +37,15 @@ pub struct Grid {
 }
 pub fn Grid::add(Self, Int32, Int32, Double) -> Unit raise Invalid
 pub fn Grid::advance(Self, Int32) -> Unit raise Invalid
+pub fn Grid::average(Self, FixedArray[Double], Double) -> Unit raise Invalid
+pub fn Grid::brush(Self, Int32, Int32, Int32, Double, pec? : Bool, square? : Bool) -> Unit raise Invalid
 pub fn Grid::disperse(Self, Int32, Int32, Double, Double, Double) -> Unit raise Invalid
+pub fn Grid::energy_frame(Self, FixedArray[Double]) -> Unit raise Invalid
+pub fn Grid::index_at(Self, Int32, Int32) -> Double raise Invalid
 pub fn Grid::medium(Self, Int32, Int32, Double, pec? : Bool) -> Unit raise Invalid
 pub fn Grid::new(Int32, Int32, Double, Int32, mode? : Mode, periodic_y? : Bool) -> Self raise Invalid
+pub fn Grid::paint(Self, Int32, Int32, Shape, Double, pec? : Bool) -> Unit raise Invalid
+pub fn Grid::probe(Self, Int32, Int32) -> Reading raise Invalid
 pub fn Grid::sample(Self, Int32, Int32) -> Double raise Invalid
 pub fn Grid::snapshot(Self, FixedArray[Double]) -> Unit raise Invalid
 pub fn Grid::step(Self) -> Unit
@@ -73,9 +79,26 @@ pub fn Ports::read(Self, Int32) -> Phasor raise Invalid
 pub fn Ports::record(Self) -> Unit
 pub fn Ports::scatter(Self, Self, output? : Int32) -> Scattering raise Invalid
 
+pub struct Reading {
+  scalar : Double
+  electric2 : Double
+  energy : Double
+  sx : Double
+  sy : Double
+}
+
 pub struct Scattering {
   s11 : Phasor
   s21 : Phasor
+}
+
+pub(all) enum Shape {
+  Box(Int32, Int32)
+  Disk(Int32)
+  Lens(Int32, Int32, Bool)
+  Rails(Int32, Int32, Int32, Bool)
+  Slits(Int32, Int32, Int32, Int32)
+  Lattice(Int32, Int32, Int32, Int32)
 }
 
 // Type aliases
