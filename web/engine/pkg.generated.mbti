@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ApolloWater/moonfdtd/web/engine"
+
+// Values
+pub fn advance(Int32) -> Int32
+
+pub fn beam(Double, Double) -> Double
+
+pub fn field(Int32, Int32) -> Double
+
+pub fn scan(Double) -> Int32
+
+pub fn setup(Int32, Double, Int32, Double, Double) -> Unit
+
+pub fn tag(Int32, Int32) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
