@@ -16,12 +16,13 @@ for target, ext in [("wasm-gc", "wasm"), ("js", "js")]:
                     "--release", "--frozen", "--deny-warn"], cwd=root, check=True)
     path = root / "_build" / target / "release/build/web/engine" / ("engine."+ext)
     shutil.copyfile(path, site / path.name)
-for filename in ("style.css", "lab.js"):
-    shutil.copyfile(web / filename, site / filename)
+shutil.copyfile(web / "style.css", site / "style.css")
+bundle = "\n".join((web / name).read_text() for name in ("lab.js", "display.js", "plots.js"))
+(site / "lab.js").write_text(bundle)
 wasm = (site / "engine.wasm").read_bytes()
 payload = json.dumps(dict(wasm=base64.b64encode(wasm).decode(),
                           js=(site / "engine.js").read_text()))
-js = (web / "lab.js").read_text().replace("const inline = null", "const inline = "+payload)
+js = bundle.replace("const inline = null", "const inline = "+payload)
 notices = "\n".join((root / name).read_text() for name in ("THIRD_PARTY_NOTICES", "LICENSE"))
 page = (web / "index.html").read_text().replace("__NOTICES__", markup.escape(notices))
 (site / "index.html").write_text(page)

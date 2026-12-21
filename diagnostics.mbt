@@ -1,4 +1,5 @@
 // Avoid constructing one probe record per pixel on bulk exports.
+
 ///|
 fn Grid::edge_square(self : Grid, k : Int32, low : Int32) -> Double {
   let u = self.u[k] + self.u[k - 1]

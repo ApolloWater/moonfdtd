@@ -2,166 +2,239 @@
 const RAD : Double = 0.017453292519943295
 
 ///|
+const WIDTH : Int32 = 336
+
+///|
+const HEIGHT : Int32 = 240
+
+///|
+const SIZE : Int32 = 80640
+
+///|
+const DT : Double = 0.6
+
+///|
 priv struct Instrument {
   mut grid : @fd.Grid
+  mut guide : Guide?
   mut ticks : Int32
   mut scene : Int32
   mut phase : Double
   mut pitch : Int32
   mut k : Double
-  mut index : Double
+  mut variant : Int32
+  mut px : Int32
+  mut py : Int32
+  mut samples : Int32
+  scope : FixedArray[Double]
+  power : FixedArray[Double]
 }
 
 ///|
 let lab : Instrument = {
-  grid: try! @fd.Grid::new(272, 176, 0.64, 12),
+  grid: try! @fd.Grid::new(WIDTH, HEIGHT, DT, 14),
+  guide: None,
   ticks: 0,
   scene: 0,
   phase: 0.0,
-  pitch: 10,
+  pitch: 12,
   k: 0.3,
-  index: 1.6,
+  variant: 0,
+  px: 246,
+  py: 92,
+  samples: 0,
+  scope: FixedArray::make(384, 0.0),
+  power: FixedArray::make(SIZE, 0.0),
 }
 
-// Material and source overlay, in visible cell coordinates.
+///|
+#export_name("probe")
+pub fn probe(x : Int32, y : Int32) -> Unit {
+  if x <= 0 || x >= WIDTH - 1 || y <= 0 || y >= HEIGHT - 1 {
+    return
+  }
+  lab.px = x
+  lab.py = y
+  lab.samples = 0
+  lab.scope.fill(0.0)
+}
 
 ///|
-#export_name("tag")
-pub fn tag(x : Int32, y : Int32) -> Int32 {
-  let dy = y - 76
-  if lab.scene == 0 {
-    if x == 44 && dy % lab.pitch == 0 && dy.abs() <= 4 * lab.pitch {
-      return 3
-    }
-  } else {
-    if x == 24 && dy.abs() <= 62 {
-      return 3
-    }
-    if lab.scene == 1 {
-      let dx = x - 92
-      if dx * dx * 9 + dy * dy <= 54 * 54 {
-        return 1
-      }
-    } else if x >= 83 && x <= 86 && (dy.abs() - lab.pitch * 2).abs() > 5 {
-      return 2
-    }
+#export_name("trace")
+pub fn trace(age : Int32) -> Double {
+  if age < 0 || age >= 384 || age >= lab.samples {
+    return 0.0
   }
-  0
+  lab.scope[(lab.samples - 1 - age) % 384]
+}
+
+///|
+#export_name("tune")
+pub fn tune(phase : Double, pitch : Int32, wavelength : Double) -> Unit {
+  if !phase.is_finite() ||
+    pitch < 6 ||
+    pitch > 16 ||
+    !(wavelength >= 12.0 && wavelength <= 48.0) {
+    return
+  }
+  lab.phase = phase * RAD
+  lab.pitch = pitch
+  lab.k = 360.0 * RAD / wavelength
 }
 
 ///|
 #export_name("setup")
 pub fn setup(
   scene : Int32,
+  variant : Int32,
   phase : Double,
   pitch : Int32,
   wavelength : Double,
   index : Double,
 ) -> Unit {
-  if scene < 0 ||
-    scene > 2 ||
-    !phase.is_finite() ||
-    pitch < 6 ||
-    pitch > 15 ||
-    !(wavelength >= 14.0 && wavelength <= 32.0 && index >= 1.0 && index <= 2.5) {
+  if scene < 0 || scene > 3 || !(index >= 1.0 && index <= 2.5) {
     return
   }
-  lab.grid = try! @fd.Grid::new(272, 176, 0.64, 12)
+  let mode : @fd.Mode = if scene == 3 && variant >= 2 { TEz } else { TMz }
+  let g = try! @fd.Grid::new(WIDTH, HEIGHT, DT, 14, mode~)
+  lab.grid = g
+  lab.guide = None
   lab.ticks = 0
   lab.scene = scene
-  lab.phase = phase * RAD
-  lab.pitch = pitch
-  lab.k = 360.0 * RAD / wavelength
-  lab.index = index
-  if scene != 0 {
-    for y in 0..<152 {
-      for x in 0..<248 {
-        let kind = tag(x, y)
-        if kind == 1 || kind == 2 {
-          try! lab.grid.medium(
-            x + 12,
-            y + 12,
-            lab.index * lab.index,
-            pec=kind == 2,
-          )
-        }
-      }
+  lab.variant = variant
+  lab.power.fill(0.0)
+  tune(phase, pitch, wavelength)
+  probe(246, 80)
+  match scene {
+    1 => {
+      lab.guide = Some(try! guide_new(g))
+      probe(268, 66)
     }
+    2 => {
+      if variant == 0 {
+        try! g.paint(132, 120, Lens(78, 24, false), index * index)
+      } else {
+        try! g.paint(121, 120, Slits(119, 5, 27, 6), 1.0, pec=true)
+      }
+      probe(248, 120)
+    }
+    _ => ()
+  }
+}
+
+///|
+/// PEC strokes can cover a source without injecting into a conductor.
+fn drive(g : @fd.Grid, x : Int32, y : Int32, v : Double) -> Unit {
+  g.add(x, y, v) catch {
+    Signal => ()
+    _ => abort("source outside grid")
+  }
+}
+
+///|
+#export_name("paint")
+pub fn paint(
+  x : Int32,
+  y : Int32,
+  r : Int32,
+  kind : Int32,
+  index : Double,
+  square : Int32,
+) -> Int32 {
+  if x < 14 ||
+    x >= WIDTH - 14 ||
+    y < 14 ||
+    y >= HEIGHT - 14 ||
+    r < 1 ||
+    r > 24 ||
+    !(index >= 1.0 && index <= 2.5) {
+    return 0
+  }
+  let eps = if kind == 1 { index * index } else { 1.0 }
+  try! lab.grid.brush(
+    x,
+    y,
+    r,
+    eps,
+    pec=kind == 2,
+    square=square == 1,
+    interior=true,
+  )
+  if lab.guide is Some(g) {
+    g.edited = lab.ticks
+  }
+  1
+}
+
+///|
+#export_name("field")
+pub fn field(x : Int32, y : Int32, mode : Int32) -> Double {
+  if x <= 0 || x >= WIDTH - 1 || y <= 0 || y >= HEIGHT - 1 {
+    return 0.0
+  }
+  match mode {
+    0 => try! lab.grid.sample(x, y)
+    1 => lab.power[y * WIDTH + x]
+    2 => (try! lab.grid.probe(x, y)).energy
+    3 => try! lab.grid.index_at(x, y)
+    4 => (try! lab.grid.probe(x, y)).sx
+    _ => (try! lab.grid.probe(x, y)).sy
   }
 }
 
 ///|
 #export_name("advance")
 pub fn advance(steps : Int32) -> Int32 {
+  let g = lab.grid
   for _ in 0..<steps {
-    let t = lab.ticks.to_double() * 0.64
-    let ramp = if t < 24.0 {
-      0.5 - 0.5 * @math.cos(t * 180.0 * RAD / 24.0)
+    let n = lab.ticks
+    let t = n.to_double() * DT
+    let ramp = if t < 30.0 {
+      0.5 - 0.5 * @math.cos(t * 180.0 * RAD / 30.0)
     } else {
       1.0
     }
-    if lab.scene == 0 {
-      for j in 0..<9 {
-        let a = lab.k * t - (j - 4).to_double() * lab.phase
-        try! lab.grid.add(56, 88 - (j - 4) * lab.pitch, ramp * @math.sin(a))
-      }
-    } else {
-      let v = 0.18 * ramp * @math.sin(lab.k * t)
-      for y in 26..<=150 {
-        try! lab.grid.add(36, y, v)
-      }
+    match lab.guide {
+      Some(line) => line.inject(g, n, ramp)
+      None =>
+        if lab.scene == 0 {
+          for j in 0..<13 {
+            let a = lab.k * t - (j - 6).to_double() * lab.phase
+            drive(g, 64, 120 - (j - 6) * lab.pitch, ramp * @math.sin(a))
+          }
+        } else if lab.scene == 3 && lab.variant % 2 == 0 {
+          drive(g, 86, 120, 2.0 * ramp * @math.sin(lab.k * t))
+        } else {
+          let v = 0.16 * ramp * @math.sin(lab.k * t)
+          for y in 22..<=218 {
+            drive(g, 38, y, v)
+          }
+        }
     }
-    lab.grid.step()
+    g.step()
+    if lab.guide is Some(line) {
+      line.record(g, n)
+    }
+    g.average(lab.power, 0.025) catch {
+      _ => abort("invalid intensity buffer")
+    }
+    lab.scope[lab.samples % 384] = try! g.sample(lab.px, lab.py)
+    lab.samples += 1
     lab.ticks += 1
   }
   lab.ticks
 }
 
 ///|
-#export_name("field")
-pub fn field(x : Int32, y : Int32) -> Double {
-  if x < 0 || x >= 248 || y < 0 || y >= 152 {
-    return 0.0
-  }
-  try! lab.grid.sample(x + 12, y + 12)
-}
-
-///|
-/// Normalized array amplitude, angle in degrees above broadside.
-#export_name("beam")
-pub fn beam(angle : Double, phase : Double) -> Double {
-  let delta = lab.k * lab.pitch.to_double() * @math.sin(angle * RAD) -
-    phase * RAD
-  let mut s = 1.0
-  for j in 1..<=4 {
-    s += 2.0 * @math.cos(delta * j.to_double())
-  }
-  s.abs() / 9.0
-}
-
-///|
-#export_name("scan")
-pub fn scan(target : Double) -> Int32 {
-  let mut best = 0.0
-  let mut phase = 0
-  for i in 0..<=360 {
-    let v = beam(target, (i - 180).to_double())
-    if v > best {
-      best = v
-      phase = i - 180
-    }
-  }
-  phase
-}
-
-///|
-test "integer scan improves the target response" {
-  setup(0, -15.0, 10, 20.0, 1.5)
-  let phase = scan(30.0)
-  assert_true(phase == 90 && beam(30.0, 90.0) > beam(30.0, -15.0))
-  for scene in 0..<3 {
-    setup(scene, 0.0, 10, 20.0, 1.5)
-    assert_true(advance(64) == 64)
-    assert_true(field(48, 76).is_finite() && field(48, 76).abs() > 1.0e-8)
-  }
+test "phase search and live edits preserve clock and skip masked sources" {
+  setup(0, 0, -15.0, 10, 20.0, 1.5)
+  assert_true(scan(30.0) == 90 && beam(30.0, 90.0) > beam(30.0, -15.0))
+  assert_true(advance(60) == 60)
+  assert_true(paint(64, 120, 3, 2, 1.6, 0) == 1)
+  assert_true(paint(0, 12, 3, 2, 1.6, 0) == 0)
+  assert_true(advance(20) == 80 && field(64, 120, 0) == 0.0)
+  assert_true(paint(64, 120, 4, 1, 1.7, 1) == 1 && field(64, 120, 3) == 1.7)
+  assert_true(paint(64, 120, 4, 0, 1.7, 1) == 1 && field(64, 120, 3) == 1.0)
+  probe(74, 120)
+  assert_true(advance(2) == 82 && trace(0) == field(74, 120, 0))
 }

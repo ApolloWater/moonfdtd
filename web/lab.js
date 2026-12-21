@@ -1,18 +1,15 @@
 const $ = id => document.getElementById(id)
-const ctx = $('screen').getContext('2d')
-const plot = $('trace').getContext('2d')
-const buffer = document.createElement('canvas')
-buffer.width = 248
-buffer.height = 152
-const pixels = buffer.getContext('2d')
-const image = pixels.createImageData(248, 152)
-const mask = new Uint8Array(248*152)
-const power = new Float64Array(152)
-const rad = Math.PI/180
-const cyan = '#67ede1', gold = '#ffc268'
-let engine, scene = 0, paused = false, pending = true, ticks = 0
-let count = 0, start = performance.now(), optimum = 0
-const value = id => Number($(id).value)
+const num = id => Number($(id).value)
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
+const W = 336, H = 240, rad = Math.PI/180
+const blue = '#74dcfc', gold = '#ffb255', dim = '#9caec3'
+const screen = $('screen')
+let engine, memory, scene=0, variant=0, tool=0, view=0, ticks=0, samples=0
+let hold=false, repaint=true, geometry=true, chartDirty=true
+let probe=[246,80], mouse=null, drag=null, curve=[], trace=[], optimum=0
+let start=performance.now(), frames=0, steps=0, settling=0
+const magnetic = () => scene===3 && variant>=2
+const component = () => magnetic() ? 'Hz' : 'Ez'
 const inline = null
 
 async function load() {
@@ -20,7 +17,10 @@ async function load() {
     const bytes = inline ? Uint8Array.from(atob(inline.wasm), c=>c.charCodeAt(0))
       : await (await fetch('./engine.wasm')).arrayBuffer()
     const {instance} = await WebAssembly.instantiate(bytes,{})
-    $('runtime').textContent = 'WASM-GC'
+    $('runtime').textContent = 'Wasm-GC'
+    const offset=instance.exports.frame(0)
+    if(offset<0)throw Error("frame allocation")
+    memory=new Float32Array(instance.exports.memory.buffer,offset,W*H)
     return instance.exports
   } catch {
     $('runtime').textContent = 'JS'
@@ -30,178 +30,190 @@ async function load() {
   }
 }
 
-function palette(z) {
-  const a = Math.min(1, Math.abs(z))
-  const stops = z < 0 ? [[6,15,26],[17,68,137],[33,185,229],[179,252,251]]
-    : [[6,15,26],[145,50,48],[244,122,61],[255,231,151]]
-  const i = Math.min(2, Math.floor(a*3))
-  return stops[i].map((v,j)=>Math.round(v+(a*3-i)*(stops[i+1][j]-v)))
+function plane(mode) {
+  const result=engine.frame(mode)
+  return memory || result
 }
-const lut = Array.from({length:513},(_,i)=>palette(i/256-1))
-const key = $('scale').getContext('2d')
-for(let j=0;j<118;j++){
-  key.fillStyle='rgb('+palette(j/58.5-1)+')'
-  key.fillRect(j,0,1,7)
+function pressed(attr, selected){
+  document.querySelectorAll('[data-'+attr+']').forEach(b=>{
+    b.setAttribute('aria-pressed',Number(b.dataset[attr])===selected)
+  })
+}
+function labels(){
+  for(const [id,unit] of Object.entries({phase:'°',pitch:' Δ',wave:' Δ',index:'',target:'°',gain:' dB'})){
+    $(id).parentNode.querySelector('output').value=num(id)+unit
+  }
+}
+function chooseView(i){
+  view=i
+  pressed('view',i)
+  calibrate()
+  repaint=true
+}
+function moveProbe(x,y){
+  probe=[clamp(x,1,W-2),clamp(y,1,H-2)]
+  engine.probe(...probe)
+  samples=0
+  $('point').textContent=component()+'  ('+probe.join(', ')+')'
+  repaint=true
+}
+function reset(){
+  engine.setup(scene,variant,num('phase'),num('pitch'),num('wave'),num('index'))
+  ticks=0
+  settling=0
+  moveProbe(...[[246,66],[224,66],[229,120],[234,120]][scene])
+  document.querySelector('[data-view="0"]').textContent=component()
+  chooseView(view)
+  geometry=chartDirty=true
+}
+function select(i){
+  scene=i
+  variant=0
+  hold=false
+  $('gain').value=0
+  pressed('scene',i)
+  const names=['Phased array','PEC bend','Wave optics','Free space']
+  const tags=['13 elements','28 Δ width','Line source','Polarization']
+  $('source').innerHTML=names[i]+'<span>'+tags[i]+'</span>'
+  for(const id of ['phase','pitch','target'])$(id).parentNode.hidden=i!==0
+  $('index').parentNode.hidden=i!==2
+  $('wave').parentNode.hidden=i===1
+  $('variant').replaceChildren()
+  const choices=[[],[],['Lens','Double slit'],['Ez point','Ez line','Hz point','Hz line']][i]
+  choices.forEach((title,j)=>{
+    const b=document.createElement('button')
+    b.dataset.variant=j
+    b.textContent=title
+    b.onclick=()=>{
+      variant=j
+      $('index').parentNode.hidden=i!==2 || variant!==0
+      pressed('variant',j)
+      reset()
+    }
+    $('variant').append(b)
+  })
+  pressed('variant',0)
+  $('compare').hidden=i!==0
+  $('spectra').hidden=i!==1
+  $('profile').hidden=i<2
+  $('chartTitle').innerHTML=['Array factor<span>dB / target</span>','Port response<span>dB / f</span>',
+    'Screen intensity<span>x = 266 Δ</span>','Screen intensity<span>x = 266 Δ</span>'][i]
+  labels()
+  reset()
+  pause(false)
+}
+function pause(on){
+  hold=on
+  $('pause').textContent=on?'Run':'Pause'
+  $('state').textContent=on?'HOLD':'RUN'
+}
+function advance(n){
+  ticks=engine.advance(n)
+  steps+=n
+  samples=Math.min(384,samples+n)
+  repaint=true
+}
+function loop(now){
+  if(!hold){
+    const warm=scene===1?(ticks<2200 || settling>0):ticks<485
+    const amount=warm ? (memory?14:7) : (scene===1?5:2)
+    advance(amount)
+    settling=Math.max(0,settling-amount)
+  }
+  if(repaint){
+    render()
+    if(scene!==0 || chartDirty)plotCurve()
+    scope()
+    chartDirty=false
+    repaint=false
+    frames++
+  }
+  if(now-start>=700){
+    const dt=(now-start)/1000
+    $('fps').textContent=Math.round(frames/dt)+' FPS'
+    $('rate').textContent=(steps*W*H/1e6/dt).toFixed(1)+' Mcells/s'
+    start=now
+    frames=steps=0
+  }
+  requestAnimationFrame(loop)
 }
 
-function path(c,points,color,width=1) {
-  c.strokeStyle=color
-  c.lineWidth=width
-  c.beginPath()
-  for(const p of points) c.lineTo(...p)
-  c.stroke()
+function toolSelect(id){
+  tool=id
+  pressed('tool',id)
+  repaint=true
 }
-function label(c,s,x,y,color='#96adbb',align='center'){
-  c.fillStyle=color
-  c.textAlign=align
-  c.font='21px monospace'
-  c.fillText(s,x,y)
+function pointer(e){
+  const rect=screen.getBoundingClientRect()
+  const x=Math.floor((e.clientX-rect.left-ox)/cell)
+  const y=Math.floor((e.clientY-rect.top-oy)/cell)
+  mouse=[clamp(x,1,W-2),clamp(y,1,H-2)]
+  repaint=true
+  if(!drag)return
+  if(tool===0){moveProbe(...mouse);return}
+  const radius=clamp(Math.round(num('radius')),1,24)
+  const index=clamp(num('ink'),1,2.5)
+  const [a,b]=drag
+  const n=Math.max(1,Math.ceil(Math.hypot(x-a,y-b)/Math.max(1,radius*.55)))
+  for(let j=1;j<=n;j++){
+    const px=Math.round(a+(x-a)*j/n), py=Math.round(b+(y-b)*j/n)
+    engine.paint(px,py,radius,tool,index,$('shape').selectedIndex)
+  }
+  drag=mouse
+  geometry=true
+  settling=1200
 }
-function point(a,r) {return [340+r*Math.cos(a*rad),256-r*Math.sin(a*rad)]}
-function polar() {
-  plot.clearRect(0,0,680,512)
-  const phase = value('phase'), target = value('target')
-  optimum = engine.scan(target)
-  for(let r=50;r<=200;r+=50){
-    plot.strokeStyle='#32444f'
-    plot.lineWidth=1.5
-    plot.beginPath()
-    plot.arc(340,256,r,0,Math.PI*2)
-    plot.stroke()
-  }
-  for(let a=0;a<360;a+=30) {
-    path(plot,[[340,256],point(a,205)],'#314451')
-    label(plot,a+'°',...point(a,235).map((v,i)=>i?v+7:v))
-  }
-  plot.setLineDash([7,7])
-  path(plot,[[340,256],point(target,216)],'#e1edf0',2)
-  plot.setLineDash([])
-  for(const [lag,color] of [[optimum,gold],[phase,cyan]]){
-    const points=[]
-    for(let a=0;a<=360;a++)points.push(point(a,200*engine.beam(a,lag)))
-    path(plot,points,color,4)
-  }
-  const db = p => {
-    const v=engine.beam(target,p)
-    return v<1e-5?'≤−100 dB':Number((20*Math.log10(v)).toFixed(2)).toFixed(2)+' dB'
-  }
-  $('hand').textContent=phase+'°'
-  $('auto').textContent=optimum+'°'
-  $('score').textContent=db(phase)
-  $('best').textContent=db(optimum)
+function download(blob,name){
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(blob)
+  a.download='moonfdtd-'+name
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 }
-function profile() {
-  plot.clearRect(0,0,680,512)
-  const peak = Math.sqrt(Math.max(...power)) || 1e-15
-  for(let j=0;j<5;j++){
-    const x=72+j*137
-    path(plot,[[x,42],[x,439]],'#304553',2)
-    label(plot,String(j*38),x,478)
-    const y=438-j*98
-    path(plot,[[72,y],[620,y]],'#304553')
-    label(plot,(j/4).toFixed(2),62,y+6,cyan,'right')
-  }
-  path(plot,Array.from(power,(p,j)=>[72+j*548/151,438-392*Math.sqrt(p)/peak]),cyan,4)
-  $('rms').textContent='Peak RMS · '+peak.toFixed(5)
+function csv(rows,name){
+  download(new Blob([rows.map(row=>row.join(',')).join('\n')+'\n'],{type:'text/csv'}),name+'.csv')
 }
-function draw(){
-  let peak=0
-  for(let y=0,i=0;y<152;y++) {
-    for(let x=0;x<248;x++,i++) {
-      const f=engine.field(x,y)
-      peak=Math.max(peak,Math.abs(f))
-      if(x===196)power[y]=.94*power[y]+.06*f*f
-      const z=Math.max(-1,Math.min(1,f*(scene===2?16:6)))
-      const rgb=lut[Math.round(256+256*z)]
-      for(let c=0;c<3;c++){
-        image.data[4*i+c]=mask[i]===2?174:mask[i]===1?rgb[c]+(c===0?12:c===1?40:28):rgb[c]
-      }
-      image.data[4*i+3]=255
-    }
-  }
-  pixels.putImageData(image,0,0)
-  ctx.drawImage(buffer,0,0,992,608)
-  for(let i=16;i<992;i+=80)path(ctx,[[i,0],[i,608]],'#e0f6ff15')
-  for(let i=24;i<608;i+=80)path(ctx,[[0,i],[992,i]],'#e0f6ff15')
-  ctx.fillStyle='#fff'
-  if(scene===0){
-    for(let i=-4;i<=4;i++){
-      ctx.beginPath()
-      ctx.arc(178,306+4*i*value('pitch'),5,0,2*Math.PI)
-      ctx.fill()
-    }
-  }else{
-    ctx.fillRect(97,56,3,500)
-    ctx.setLineDash([6,6])
-    path(ctx,[[786,0],[786,608]],'#e4f5f8bc',2)
-    ctx.setLineDash([])
-    profile()
-  }
-  $('peak').textContent='max |Ez| '+peak.toFixed(3)
-  $('ticks').textContent=ticks+' steps'
-}
-function labels() {
-  for(const [id,unit] of Object.entries({phase:'°',pitch:' Δ',wave:' Δ',index:'',target:'°'})){
-    const out=$(id).parentNode.querySelector('output')
-    out.value=(id==='pitch'&&scene===2?4*value(id):value(id))+unit
-  }
-}
-function configure(){
-  engine.setup(scene,value('phase'),value('pitch'),value('wave'),value('index'))
-  power.fill(0)
-  for(let i=0;i<mask.length;i++)mask[i]=engine.tag(i%248,Math.floor(i/248))
-  if(!scene)polar()
-  ticks=engine.advance(paused?320:24)
-  pending=false
-}
-function select(id){
-  scene=id
-  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.id)===scene))
-  $('challenge').hidden=scene!==0
-  $('profile').hidden=scene===0
-  $('phaseRow').hidden=scene!==0
-  $('pitchRow').hidden=scene===1
-  $('indexRow').hidden=scene!==1
-  $('pitchName').textContent=scene===2?'Slit separation':'Spacing'
-  $('material').textContent=['9 line emitters','Lens · dielectric','Barrier · PEC'][scene]
-  $('analysis').textContent=scene?'Screen profile':'Array factor'
-  $('unit').textContent=scene?'RMS · TOP TO BOTTOM':'LINEAR · |AF|'
-  $('caption').textContent=scene===1?'Dielectric focus':'Interference fringes'
-  $('note').textContent=scene===1?'Change the index to move the focus of the elliptical lens.':'Change the distance between the two 11-cell apertures to shift the fringes.'
-  labels()
-  pending=true
-}
-function frame(now){
-  if(pending||!paused){
-    if(pending)configure()
-    if(!paused){
-      const steps=ticks<320?16:3
-      ticks=engine.advance(steps)
-      count+=steps
-    }
-    draw()
-  }
-  if(now-start>=800){
-    $('rate').textContent=paused?'HOLD':Math.round(count*1000/(now-start))+' STEPS / S'
-    count=0
-    start=now
-  }
-  requestAnimationFrame(frame)
-}
-load().then(api=>{
+function init(api){
   engine=api
-  document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>select(Number(b.dataset.id)))
-  document.querySelectorAll('input').forEach(el=>el.oninput=()=>{
+  document.querySelectorAll('[data-scene]').forEach(b=>b.onclick=()=>select(+b.dataset.scene))
+  document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>chooseView(+b.dataset.view))
+  document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>toolSelect(+b.dataset.tool))
+  document.querySelectorAll('input[type=range]').forEach(input=>input.oninput=()=>{
     labels()
-    if(el.id==='target')polar()
-    else pending=true
+    chartDirty=repaint=true
+    if(input.id==='gain')calibrate()
+    else if(input.id==='index')reset()
+    else engine.tune(num('phase'),num('pitch'),num('wave'))
   })
-  $('apply').onclick=()=>{ $('phase').value=optimum; labels(); pending=true }
-  $('pause').onclick=()=>{
-    paused=!paused
-    $('pause').textContent=paused?'▶  Run':'Ⅱ  Pause'
+  $('map').onchange=()=>chooseView(view)
+  $('apply').onclick=()=>{
+    $('phase').value=optimum
+    $('phase').oninput()
   }
-  $('restart').onclick=()=>{pending=true}
+  $('pause').onclick=()=>pause(!hold)
+  $('step').onclick=()=>{pause(true);advance(1)}
+  $('reset').onclick=reset
+  $('fold').onclick=()=>document.querySelector('main').classList.toggle('wide')
+  $('about').onclick=()=>document.querySelector('dialog').showModal()
+  $('png').onclick=()=>{render();screen.toBlob(blob=>download(blob,'field.png'))}
+  $('csv').onclick=()=>{plotCurve();csv(curve,'curve')}
+  $('samples').onclick=()=>{scope();csv(trace,'probe')}
+  document.addEventListener('keydown',event=>{
+    if(event.code==='Space' && event.target===document.body){event.preventDefault();pause(!hold)}
+  })
+  screen.onpointerdown=e=>{
+    if(!e.isPrimary)return
+    screen.setPointerCapture(e.pointerId)
+    drag=null
+    pointer(e)
+    drag=mouse
+    pointer(e)
+  }
+  screen.onpointermove=e=>{if(e.isPrimary)pointer(e)}
+  screen.onpointerup=screen.onpointercancel=screen.onlostpointercapture=()=>{drag=null}
+  screen.onpointerleave=()=>{mouse=null;repaint=true}
+  const observer=new ResizeObserver(()=>{geometry=chartDirty=repaint=true})
+  for(const el of [screen,$('plot'),$('scope')])observer.observe(el)
   select(0)
-  requestAnimationFrame(frame)
-}).catch(err=>{ $('error').textContent=String(err) })
+  requestAnimationFrame(loop)
+}

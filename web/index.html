@@ -2,61 +2,86 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>moonfdtd · Field laboratory</title>
+<title>moonfdtd · Field monitor</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <header>
-  <div class="brand"><svg width="36" height="34" viewBox="0 0 36 34" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1 17h5l4-11 6 22 5-22 5 22 4-11h5"/></svg>moonfdtd</div>
-  <span class="word">FIELD LABORATORY</span>
-  <span class="system"><i></i><b id="runtime">BOOT</b> &nbsp; / &nbsp; TMz</span>
+  <div class="brand"><svg viewBox="0 0 27 22"><path d="M0 11h4L7 2l5 18 4-18 5 18 3-9h3"/></svg>moonfdtd</div>
+  <nav aria-label="Experiment">
+    <button data-scene="0" aria-pressed="true">Array</button>
+    <button data-scene="1">Waveguide</button>
+    <button data-scene="2">Optics</button>
+    <button data-scene="3">Sandbox</button>
+  </nav>
+  <div class="transport">
+    <button id="pause" title="Play or pause · Space">Pause</button>
+    <button id="step" title="Advance one time step">Step</button>
+    <button id="reset" title="Reset fields and restore geometry">Reset</button>
+  </div>
+  <div id="perf"><b id="runtime">INIT</b><span id="fps">— FPS</span><span id="rate">— Mcells/s</span></div>
+  <button id="fold" title="Toggle inspector" aria-label="Toggle inspector"><svg viewBox="0 0 20 18"><path d="M2 2h16v14H2zM12 2v14"/></svg></button>
 </header>
 <main>
-  <nav aria-label="Experiment">
-    <button data-id="0" aria-pressed="true"><small>01</small> Phased array</button>
-    <button data-id="1"><small>02</small> Dielectric lens</button>
-    <button data-id="2"><small>03</small> Double slit</button>
-  </nav>
-  <div class="rack">
-    <section>
-      <div class="bar"><h1>Electric field <em>E<sub>z</sub></em></h1><span id="ticks">0 steps</span>
-      <button id="pause">Ⅱ &nbsp; Pause</button><button id="restart" title="Restart simulation">↺ &nbsp; Reset</button></div>
-      <div class="scope">
-        <canvas id="screen" width="992" height="608" aria-label="Instantaneous electric field"></canvas>
-        <div class="legend"><span>−</span><canvas id="scale" width="118" height="7"></canvas><span>+</span></div>
+  <section id="viewer">
+    <canvas id="screen" aria-label="Electromagnetic field with editable material layer"></canvas>
+    <div class="tools">
+      <button data-tool="0" aria-pressed="true" title="Move the probe"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6"/><path d="M10 0v7m0 6v7M0 10h7m6 0h7"/></svg>Probe</button>
+      <button data-tool="1" title="Paint dielectric"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><circle cx="10" cy="10" r="4"/></svg>Dielectric</button>
+      <button data-tool="2" title="Paint perfect conductor"><svg viewBox="0 0 20 20"><path d="M2 2h16v16H2zM2 9l7-7M2 16L16 2M7 18L18 7M14 18l4-4"/></svg>Metal</button>
+      <button data-tool="3" title="Restore vacuum"><svg viewBox="0 0 20 20"><path d="M2 11l9-9 7 7-9 9H8zM6 7l7 7M9 18h10"/></svg>Erase</button>
+      <select id="shape" aria-label="Brush shape"><option>Round</option><option>Square</option></select>
+      <label title="Brush radius in cells">R<input id="radius" type="number" min="1" max="24" value="5" aria-label="Radius"></label>
+      <label title="Brush refractive index">n<input id="ink" type="number" min="1" max="2.5" step="0.05" value="1.7" aria-label="Brush index"></label>
+    </div>
+    <output id="error" role="alert"></output>
+  </section>
+  <aside>
+    <div class="section">
+      <h2>Display<span id="grid">336 × 240</span></h2>
+      <div id="modes" class="segments">
+        <button data-view="0" aria-pressed="true">Ez</button>
+        <button data-view="1">Mean |E|²</button>
+        <button data-view="2">Energy</button>
       </div>
-      <div class="strip"><span><i></i> Source</span><span id="material">9 line emitters</span><span id="peak"></span><span>248 × 152 <small>VISIBLE</small></span></div>
-      <div id="knobs">
-        <label id="phaseRow">Phase lag <output></output><input type="range" id="phase" min="-180" max="180" value="42"></label>
-        <label id="pitchRow"><span id="pitchName">Spacing</span> <output></output><input type="range" id="pitch" min="6" max="15" value="10"></label>
-        <label id="indexRow" hidden>Refractive index <output></output><input type="range" id="index" min="1" max="2.5" step="0.05" value="1.65"></label>
-        <label>Wavelength <output></output><input type="range" id="wave" min="14" max="32" step="1" value="21"></label>
+      <div class="row"><select id="map" aria-label="Color map"><option>Balance</option><option>Ember</option></select>
+      <label class="slider">Gain<input type="range" id="gain" min="-16" max="24" value="0"><output></output></label></div>
+    </div>
+    <div class="section">
+      <h2 id="source">Phased array<span>13 elements</span></h2>
+      <div id="variant" class="segments"></div>
+      <div id="params">
+        <label class="slider">Wavelength<input type="range" id="wave" min="14" max="38" value="24"><output></output></label>
+        <label class="slider">Spacing<input type="range" id="pitch" min="6" max="16" value="12"><output></output></label>
+        <label class="slider">Phase lag<input type="range" id="phase" min="-180" max="180" value="52"><output></output></label>
+        <label class="slider">Target<input type="range" id="target" min="-70" max="70" value="28"><output></output></label>
+        <label class="slider">Lens index<input type="range" id="index" min="1" max="2.5" step="0.05" value="1.65"><output></output></label>
       </div>
-    </section>
-    <aside>
-      <div class="bar"><h2 id="analysis">Array factor</h2><small id="unit">LINEAR · |AF|</small></div>
-      <canvas id="trace" width="680" height="512" aria-label="Angular response or screen profile"></canvas>
-      <div class="pad" id="challenge">
-        <h3>Manual vs auto scan</h3>
-        <label>Target angle <output></output><input type="range" id="target" min="-65" max="65" value="26"></label>
-        <div class="table">
-          <small>AT TARGET</small><small>LAG</small><small>RESPONSE</small>
-          <b>● Manual</b><span id="hand"></span><strong id="score"></strong>
-          <b class="amber">● Scan</b><span id="auto"></span><strong id="best" class="amber"></strong>
-        </div>
-        <button id="apply">Apply best phase <span>→</span></button>
-        <p>361 phase settings · 1° steps. Relative to coherent addition. Positive angles point above +x.</p>
+    </div>
+    <div class="section" id="analysis">
+      <h2 id="chartTitle">Array factor<span>dB</span></h2>
+      <canvas id="plot" aria-label="Response plot"></canvas>
+      <div id="compare">
+        <div class="readings"><span class="cyan">Manual</span><span id="hand"></span><b id="score"></b>
+          <span class="amber">Scan</span><span id="auto"></span><b id="best"></b></div>
+        <button id="apply">Apply optimum <span>361 phases</span></button>
       </div>
-      <div class="pad" id="profile" hidden>
-        <h3 id="caption"></h3>
-        <p id="note"></p>
-        <p>Dashed line at x = 196. The plot tracks the running RMS of the field over recent frames, normalized to the largest value on the line.</p>
-        <strong id="rms"></strong>
+      <div id="spectra" hidden>
+        <div class="row"><span class="cyan">S21</span><span class="amber">S11</span><span id="window"></span></div>
+        <p>Six tones · straight guide reference<br>600 steps per DFT window</p>
       </div>
-    </aside>
-  </div>
-  <footer><span>YEE GRID &nbsp; 272 × 176 &nbsp; / &nbsp; Δt 0.64 &nbsp; / &nbsp; CPML 12</span><span id="rate"></span></footer>
-  <details><summary>License and notices</summary><pre>__NOTICES__</pre></details>
-  <p role="alert" id="error"></p>
+      <div id="profile" hidden><span id="maximum"></span></div>
+    </div>
+    <div class="section" id="scopeBox">
+      <h2>Probe<span id="point"></span></h2>
+      <canvas id="scope" aria-label="Time trace of the movable field probe"></canvas>
+    </div>
+    <div class="exports"><button id="png">Export PNG</button><button id="csv">Curve CSV</button><button id="samples">Probe CSV</button></div>
+  </aside>
 </main>
+<footer>
+  <span id="state">RUN</span><span id="clock">t = 0</span><span id="coord"></span><span id="medium"></span><span id="instant"></span><span id="density"></span><span id="flux"></span>
+  <button id="about">v0.2.0 / Notices</button>
+</footer>
+<dialog><form method="dialog"><button>Close</button></form><pre>__NOTICES__</pre></dialog>
 <script type="module" src="lab.js"></script>
 </html>

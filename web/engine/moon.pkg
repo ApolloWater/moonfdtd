@@ -6,5 +6,8 @@ import {
 pkgtype(kind: "foreign_library")
 
 options(
-  link: { "js": { "format": "esm" } },
+  link: {
+    "wasm-gc": { "export-memory-name": "memory" },
+    "js": { "format": "esm" },
+  },
 )

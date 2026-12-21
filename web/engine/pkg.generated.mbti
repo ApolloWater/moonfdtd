@@ -6,13 +6,21 @@ pub fn advance(Int32) -> Int32
 
 pub fn beam(Double, Double) -> Double
 
-pub fn field(Int32, Int32) -> Double
+pub fn field(Int32, Int32, Int32) -> Double
+
+pub fn paint(Int32, Int32, Int32, Int32, Double, Int32) -> Int32
+
+pub fn port(Int32) -> Double
+
+pub fn probe(Int32, Int32) -> Unit
 
 pub fn scan(Double) -> Int32
 
-pub fn setup(Int32, Double, Int32, Double, Double) -> Unit
+pub fn setup(Int32, Int32, Double, Int32, Double, Double) -> Unit
 
-pub fn tag(Int32, Int32) -> Int32
+pub fn trace(Int32) -> Double
+
+pub fn tune(Double, Int32, Double) -> Unit
 
 // Errors
 
