@@ -193,3 +193,64 @@ test "Lorentz and Drude steady-state complex susceptibility" {
     assert_true((im + strength * b).abs() < 0.005)
   }
 }
+
+///|
+test "batched stencil matches the unsplit reference at seams and corners" {
+  for mode in [TMz, TEz] {
+    for periodic in [true, false] {
+      let a = Grid::new(32, 27, 0.64, 7, mode~, periodic_y=periodic)
+      let b = Grid::new(32, 27, 0.64, 7, mode~, periodic_y=periodic)
+      for g in [a, b] {
+        g.medium(17, 11, 2.25)
+        g.add(15, 16, 1.0)
+      }
+      a.advance(80)
+      let out = FixedArray::make(32 * 27, 0.0)
+      a.snapshot(out)
+      let m = if periodic { 0 } else { 1 }
+      for _ in 0..<80 {
+        for y in 0..<(27 - m) {
+          for x in 0..<31 {
+            let k = y * 32 + x
+            let t = (k + 32) % (32 * 27)
+            let ex = if mode == TEz {
+              (b.eps[k] + b.eps[k + 1]) / 2.0
+            } else {
+              1.0
+            }
+            let ey = if mode == TEz { (b.eps[k] + b.eps[t]) / 2.0 } else { 1.0 }
+            b.u[k] += b.dt * b.hx.apply(x, k, b.f[k + 1] - b.f[k], b.ux) / ex
+            b.v[k] += b.dt * b.hy.apply(y, k, b.f[t] - b.f[k], b.vy) / ey
+          }
+        }
+        for y in m..<(27 - m) {
+          for x in 1..<31 {
+            let k = y * 32 + x
+            let dx = b.sx.apply(x, k, b.u[k] - b.u[k - 1], b.fx)
+            let dy = b.sy.apply(
+              y,
+              k,
+              b.v[k] - b.v[(k + 26 * 32) % (32 * 27)],
+              b.fy,
+            )
+            b.f[k] += b.dt *
+              (dx + dy) /
+              (if mode == TMz { b.eps[k] } else { 1.0 })
+          }
+        }
+      }
+      for i in 0..<out.length() {
+        assert_true((out[i] - b.f[i]).abs() < 1.0e-12)
+      }
+      assert_true(
+        try {
+          a.snapshot([0.0])
+          false
+        } catch {
+          Geometry => true
+          _ => false
+        },
+      )
+    }
+  }
+}

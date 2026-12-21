@@ -79,6 +79,9 @@ pub struct Grid {
   priv fy : FixedArray[Double]
   priv ux : FixedArray[Double]
   priv vy : FixedArray[Double]
+  priv cf : FixedArray[Double]
+  priv cu : FixedArray[Double]
+  priv cv : FixedArray[Double]
   priv poles : Array[Pole]
 }
 
@@ -126,6 +129,9 @@ pub fn Grid::new(
     fy: zero(),
     ux: zero(),
     vy: zero(),
+    cf: FixedArray::make(n, dt),
+    cu: FixedArray::make(n, dt),
+    cv: FixedArray::make(n, dt),
     poles: [],
   }
 }
@@ -180,6 +186,29 @@ pub fn Grid::medium(
   }
   self.eps[k] = epsilon
   self.metal[k] = pec
+  self.cf[k] = if pec {
+    0.0
+  } else if self.mode == TMz {
+    self.dt / epsilon
+  } else {
+    self.dt
+  }
+  if self.mode == TEz {
+    let w = self.nx
+    let n = w * self.ny
+    let lo = (k + n - w) % n
+    let hi = (k + w) % n
+    self.cu[k - 1] = self.edge_weight(k - 1, k)
+    self.cu[k] = self.edge_weight(k, k + 1)
+    self.cv[lo] = self.edge_weight(lo, k)
+    self.cv[k] = self.edge_weight(k, hi)
+    if pec {
+      self.u[k - 1] = 0.0
+      self.u[k] = 0.0
+      self.v[lo] = 0.0
+      self.v[k] = 0.0
+    }
+  }
   if pec {
     self.f[k] = 0.0
   }
@@ -238,40 +267,48 @@ fn Stretch::apply(
   delta + psi[k]
 }
 
-// (u,v) = (Hy,-Hx) in TMz and (-Ey,Ex) in TEz.
+///|
+fn Grid::edge_weight(self : Grid, i : Int32, j : Int32) -> Double {
+  if self.metal[i] || self.metal[j] {
+    0.0
+  } else {
+    2.0 * self.dt / (self.eps[i] + self.eps[j])
+  }
+}
+
+// (u,v) = (Hy,-Hx) or (-Ey,Ex). Use the general stencil only in the rim.
 
 ///|
 fn Grid::edges(self : Grid) -> Unit {
   let w = self.nx
-  let te = self.mode == TEz
-  for y in 0..<self.ny {
-    let last = y == self.ny - 1
-    for x in 0..<(w - 1) {
-      let k = y * w + x
-      let r = k + 1
-      let t = if last { x } else { k + w }
-      let du = self.dt * self.hx.apply(x, k, self.f[r] - self.f[k], self.ux)
-      if te {
-        if self.metal[k] || self.metal[r] {
-          self.u[k] = 0.0
-        } else {
-          self.u[k] += 2.0 * du / (self.eps[k] + self.eps[r])
-        }
-      } else {
-        self.u[k] += du
-      }
-      if !last || self.periodic_y {
-        let dv = self.dt * self.hy.apply(y, k, self.f[t] - self.f[k], self.vy)
-        if te {
-          if self.metal[k] || self.metal[t] {
-            self.v[k] = 0.0
-          } else {
-            self.v[k] += 2.0 * dv / (self.eps[k] + self.eps[t])
-          }
-        } else {
-          self.v[k] += dv
-        }
-      }
+  let h = self.ny
+  let m = self.pml
+  let f = self.f
+  let u = self.u
+  let v = self.v
+  let cu = self.cu
+  let cv = self.cv
+  let end = if self.periodic_y { h } else { h - 1 }
+  for y in 0..<end {
+    let row = y * w
+    let dy = if y == h - 1 { w - w * h } else { w }
+    let rim = if !self.periodic_y && (y < m || y >= h - 1 - m) {
+      w - 1
+    } else {
+      m
+    }
+    let stop = if rim == w - 1 { w - 1 } else { w - 1 - m }
+    for x in rim..<stop {
+      let k = row + x
+      let a = f[k]
+      u[k] += cu[k] * (f[k + 1] - a)
+      v[k] += cv[k] * (f[k + dy] - a)
+    }
+    for j in 0..<(rim + w - 1 - stop) {
+      let x = if j < rim { j } else { j + stop - rim }
+      let k = row + x
+      u[k] += cu[k] * self.hx.apply(x, k, f[k + 1] - f[k], self.ux)
+      v[k] += cv[k] * self.hy.apply(y, k, f[k + dy] - f[k], self.vy)
     }
   }
 }
@@ -287,18 +324,28 @@ fn Grid::centers(self : Grid) -> Unit {
     pole.p = next
   }
   let w = self.nx
+  let h = self.ny
+  let m = if self.pml > 1 { self.pml } else { 1 }
+  let f = self.f
+  let u = self.u
+  let v = self.v
+  let cf = self.cf
   let margin = if self.periodic_y { 0 } else { 1 }
-  for y in margin..<(self.ny - margin) {
+  for y in margin..<(h - margin) {
     let row = y * w
-    let below = if y == 0 { (self.ny - 1) * w } else { row - w }
-    for x in 1..<(w - 1) {
+    let dy = if y == 0 { w - w * h } else { w }
+    let rim = if !self.periodic_y && (y < m || y >= h - m) { w - 1 } else { m }
+    let stop = if rim == w - 1 { w - 1 } else { w - m }
+    for x in rim..<stop {
       let k = row + x
-      if !self.metal[k] {
-        let dx = self.sx.apply(x, k, self.u[k] - self.u[k - 1], self.fx)
-        let dy = self.sy.apply(y, k, self.v[k] - self.v[below + x], self.fy)
-        let e = if self.mode == TMz { self.eps[k] } else { 1.0 }
-        self.f[k] += self.dt * (dx + dy) / e
-      }
+      f[k] += cf[k] * (u[k] - u[k - 1] + (v[k] - v[k - dy]))
+    }
+    for j in 1..<(rim + w - 1 - stop) {
+      let x = if j < rim { j } else { j + stop - rim }
+      let k = row + x
+      let dx = self.sx.apply(x, k, u[k] - u[k - 1], self.fx)
+      let dv = self.sy.apply(y, k, v[k] - v[k - dy], self.fy)
+      f[k] += cf[k] * (dx + dv)
     }
   }
 }
@@ -307,4 +354,26 @@ fn Grid::centers(self : Grid) -> Unit {
 pub fn Grid::step(self : Grid) -> Unit {
   self.edges()
   self.centers()
+}
+
+///|
+pub fn Grid::advance(self : Grid, steps : Int32) -> Unit raise Invalid {
+  if steps < 0 {
+    raise Signal
+  }
+  for _ in 0..<steps {
+    self.step()
+  }
+}
+
+///|
+/// Copy a row-major frame, including the absorbing rim, into reusable storage.
+pub fn Grid::snapshot(
+  self : Grid,
+  out : FixedArray[Double],
+) -> Unit raise Invalid {
+  if out.length() != self.f.length() {
+    raise Geometry
+  }
+  FixedArray::unsafe_blit(out, 0, self.f, 0, out.length())
 }

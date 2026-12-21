@@ -36,10 +36,12 @@ pub struct Grid {
   // private fields
 }
 pub fn Grid::add(Self, Int32, Int32, Double) -> Unit raise Invalid
+pub fn Grid::advance(Self, Int32) -> Unit raise Invalid
 pub fn Grid::disperse(Self, Int32, Int32, Double, Double, Double) -> Unit raise Invalid
 pub fn Grid::medium(Self, Int32, Int32, Double, pec? : Bool) -> Unit raise Invalid
 pub fn Grid::new(Int32, Int32, Double, Int32, mode? : Mode, periodic_y? : Bool) -> Self raise Invalid
 pub fn Grid::sample(Self, Int32, Int32) -> Double raise Invalid
+pub fn Grid::snapshot(Self, FixedArray[Double]) -> Unit raise Invalid
 pub fn Grid::step(Self) -> Unit
 
 #derive(Eq, @debug.Debug)
