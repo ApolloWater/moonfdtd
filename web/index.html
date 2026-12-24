@@ -58,12 +58,15 @@
       </div>
     </div>
     <div class="section" id="analysis">
-      <h2 id="chartTitle">Array factor<span>dB</span></h2>
+      <h2 id="chartTitle">Far-field pattern<span>dB · rel. empty ref</span></h2>
       <canvas id="plot" aria-label="Response plot"></canvas>
       <div id="compare">
-        <div class="readings"><span class="cyan">Manual</span><span id="hand"></span><b id="score"></b>
-          <span class="amber">Scan</span><span id="auto"></span><b id="best"></b></div>
-        <button id="apply">Apply optimum <span>361 phases</span></button>
+        <div class="readings"><span class="cyan dashed">Ideal AF</span><span id="hand"></span><b id="score"></b>
+          <span class="amber dashed">Ideal scan</span><span id="auto"></span><b id="best"></b>
+          <span class="silver">Empty ref</span><span id="refState"></span><b id="refScore"></b>
+          <span class="mint">Full-wave</span><span id="ntffState"></span><b id="liveScore"></b></div>
+        <div id="ntffNote"></div>
+        <button id="apply">Apply ideal scan <span>361 phases · AF only</span></button>
       </div>
       <div id="spectra" hidden>
         <div class="row"><span class="cyan">S21</span><span class="amber">S11</span><span id="window"></span></div>

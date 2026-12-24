@@ -2,12 +2,12 @@ const $ = id => document.getElementById(id)
 const num = id => Number($(id).value)
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 const W = 336, H = 240, rad = Math.PI/180
-const blue = '#74dcfc', gold = '#ffb255', dim = '#9caec3'
+const blue = '#74dcfc', gold = '#ffb255', mint = '#5ef2a6', silver = '#cfd8e3', warn = '#ff7676', dim = '#9caec3'
 const screen = $('screen')
 let engine, memory, scene=0, variant=0, tool=0, view=0, ticks=0, samples=0
 let hold=false, repaint=true, geometry=true, chartDirty=true
 let probe=[246,80], mouse=null, drag=null, curve=[], trace=[], optimum=0
-let start=performance.now(), frames=0, steps=0, settling=0
+let start=performance.now(), frames=0, steps=0, settling=0, ntffKey=''
 const magnetic = () => scene===3 && variant>=2
 const component = () => magnetic() ? 'Hz' : 'Ez'
 const inline = null
@@ -96,7 +96,7 @@ function select(i){
   $('compare').hidden=i!==0
   $('spectra').hidden=i!==1
   $('profile').hidden=i<2
-  $('chartTitle').innerHTML=['Array factor<span>dB / target</span>','Port response<span>dB / f</span>',
+  $('chartTitle').innerHTML=['Far-field pattern<span>dB · rel. empty ref</span>','Port response<span>dB / f</span>',
     'Screen intensity<span>x = 266 Δ</span>','Screen intensity<span>x = 266 Δ</span>'][i]
   labels()
   reset()
@@ -115,10 +115,18 @@ function advance(n){
 }
 function loop(now){
   if(!hold){
-    const warm=scene===1?(ticks<2200 || settling>0):ticks<485
+    const st=scene===0?engine.ntff_status():2
+    const ntffBusy=scene===0 && (st===0 || st===1 || (st===2 && !engine.ntff_ref_ready()))
+    const warm=scene===1?(ticks<2200 || settling>0):(ntffBusy || ticks<485)
     const amount=warm ? (memory?14:7) : (scene===1?5:2)
     advance(amount)
     settling=Math.max(0,settling-amount)
+  }
+  if(scene===0){
+    const st=engine.ntff_status()
+    const key=[st,engine.ntff_ref_ready(),engine.ntff_info(5),engine.ntff_info(8),
+      st===0?Math.floor(engine.ntff_info(7)/24):st===1?Math.floor(engine.ntff_info(16)/12):0].join(':')
+    if(key!==ntffKey){ntffKey=key;chartDirty=true}
   }
   if(repaint){
     render()
@@ -161,6 +169,7 @@ function pointer(e){
   }
   drag=mouse
   geometry=true
+  chartDirty=true
   settling=1200
 }
 function download(blob,name){
@@ -183,10 +192,12 @@ function init(api){
     chartDirty=repaint=true
     if(input.id==='gain')calibrate()
     else if(input.id==='index')reset()
+    else if(input.id==='target'){}
     else engine.tune(num('phase'),num('pitch'),num('wave'))
   })
   $('map').onchange=()=>chooseView(view)
   $('apply').onclick=()=>{
+    optimum=engine.scan(num('target'))
     $('phase').value=optimum
     $('phase').oninput()
   }

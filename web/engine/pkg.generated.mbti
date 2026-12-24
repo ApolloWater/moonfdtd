@@ -8,6 +8,16 @@ pub fn beam(Double, Double) -> Double
 
 pub fn field(Int32, Int32, Int32) -> Double
 
+pub fn ntff_info(Int32) -> Double
+
+pub fn ntff_live(Int32) -> Double
+
+pub fn ntff_ref(Int32) -> Double
+
+pub fn ntff_ref_ready() -> Int32
+
+pub fn ntff_status() -> Int32
+
 pub fn paint(Int32, Int32, Int32, Int32, Double, Int32) -> Int32
 
 pub fn port(Int32) -> Double

@@ -17,11 +17,14 @@ const DT : Double = 0.6
 priv struct Instrument {
   mut grid : @fd.Grid
   mut guide : Guide?
+  mut array : ArrayMeas?
   mut ticks : Int32
   mut scene : Int32
   mut phase : Double
+  mut phase_deg : Double
   mut pitch : Int32
   mut k : Double
+  mut wavelength : Double
   mut variant : Int32
   mut px : Int32
   mut py : Int32
@@ -34,11 +37,14 @@ priv struct Instrument {
 let lab : Instrument = {
   grid: try! @fd.Grid::new(WIDTH, HEIGHT, DT, 14),
   guide: None,
+  array: None,
   ticks: 0,
   scene: 0,
   phase: 0.0,
+  phase_deg: 0.0,
   pitch: 12,
   k: 0.3,
+  wavelength: 24.0,
   variant: 0,
   px: 246,
   py: 92,
@@ -77,9 +83,19 @@ pub fn tune(phase : Double, pitch : Int32, wavelength : Double) -> Unit {
     !(wavelength >= 12.0 && wavelength <= 48.0) {
     return
   }
+  let changed = phase != lab.phase_deg ||
+    pitch != lab.pitch ||
+    wavelength != lab.wavelength
+  lab.phase_deg = phase
   lab.phase = phase * RAD
   lab.pitch = pitch
+  lab.wavelength = wavelength
   lab.k = 360.0 * RAD / wavelength
+  if changed && lab.scene == 0 {
+    if lab.array is Some(am) {
+      am.on_tune(lab.grid)
+    }
+  }
 }
 
 ///|
@@ -99,6 +115,7 @@ pub fn setup(
   let g = try! @fd.Grid::new(WIDTH, HEIGHT, DT, 14, mode~)
   lab.grid = g
   lab.guide = None
+  lab.array = None
   lab.ticks = 0
   lab.scene = scene
   lab.variant = variant
@@ -106,6 +123,7 @@ pub fn setup(
   tune(phase, pitch, wavelength)
   probe(246, 80)
   match scene {
+    0 => lab.array = Some(array_new(g, lab.k, lab.wavelength))
     1 => {
       lab.guide = Some(try! guide_new(g))
       probe(268, 66)
@@ -128,6 +146,21 @@ fn drive(g : @fd.Grid, x : Int32, y : Int32, v : Double) -> Unit {
   g.add(x, y, v) catch {
     Signal => ()
     _ => abort("source outside grid")
+  }
+}
+
+///|
+fn inject_array(
+  g : @fd.Grid,
+  t : Double,
+  ramp : Double,
+  k : Double,
+  phase : Double,
+  pitch : Int32,
+) -> Unit {
+  for j in 0..<13 {
+    let a = k * t - (j - 6).to_double() * phase
+    drive(g, 64, 120 - (j - 6) * pitch, ramp * @math.sin(a))
   }
 }
 
@@ -162,6 +195,11 @@ pub fn paint(
   )
   if lab.guide is Some(g) {
     g.edited = lab.ticks
+  }
+  if lab.scene == 0 {
+    if lab.array is Some(am) {
+      am.on_paint(lab.grid)
+    }
   }
   1
 }
@@ -198,10 +236,7 @@ pub fn advance(steps : Int32) -> Int32 {
       Some(line) => line.inject(g, n, ramp)
       None =>
         if lab.scene == 0 {
-          for j in 0..<13 {
-            let a = lab.k * t - (j - 6).to_double() * lab.phase
-            drive(g, 64, 120 - (j - 6) * lab.pitch, ramp * @math.sin(a))
-          }
+          inject_array(g, t, ramp, lab.k, lab.phase, lab.pitch)
         } else if lab.scene == 3 && lab.variant % 2 == 0 {
           drive(g, 86, 120, 2.0 * ramp * @math.sin(lab.k * t))
         } else {
@@ -214,6 +249,11 @@ pub fn advance(steps : Int32) -> Int32 {
     g.step()
     if lab.guide is Some(line) {
       line.record(g, n)
+    }
+    if lab.scene == 0 {
+      if lab.array is Some(am) {
+        am.step(g, n + 1)
+      }
     }
     g.average(lab.power, 0.025) catch {
       _ => abort("invalid intensity buffer")

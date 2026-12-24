@@ -1,4 +1,4 @@
-:root{color-scheme:dark;--line:#2a303a;--dim:#99a7b9;--cyan:#75d6ef;--hot:#ffb35c;--mono:Consolas,"Liberation Mono",monospace;--side:clamp(290px,22vw,320px)}
+:root{color-scheme:dark;--line:#2a303a;--dim:#99a7b9;--cyan:#75d6ef;--hot:#ffb35c;--mint:#5ef2a6;--silver:#cfd8e3;--warn:#ff7676;--mono:Consolas,"Liberation Mono",monospace;--side:clamp(290px,22vw,320px)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;display:grid;grid-template-rows:40px minmax(0,1fr) 26px;height:100vh;height:100dvh;background:#0c0e12;color:#dbe2ec;font:13px "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
@@ -61,10 +61,13 @@ input[type=range]::-moz-range-thumb{border:0;border-radius:1px;width:7px;height:
 #plot,#scope{flex:1;height:0;background:#0d1015}
 #plot{min-height:150px}
 #scope{min-height:57px}
-.readings{display:grid;grid-template-columns:1fr 1fr 1.4fr;row-gap:5px;margin:9px 0;text-align:right;font:12px var(--mono)}
+.readings{display:grid;grid-template-columns:1.45fr .95fr 1.2fr;row-gap:4px;margin:6px 0;text-align:right;font:11px var(--mono)}
 .amber{color:var(--hot)}
 .readings span:nth-child(3n+1){text-align:left}
-.cyan:before,.amber:before{content:"";display:inline-block;vertical-align:middle;background:currentColor;width:13px;height:2px;margin-right:6px}
+.mint{color:var(--mint)}.silver{color:var(--silver)}.warn{color:var(--warn)}
+.cyan:before,.amber:before,.mint:before,.silver:before{content:"";display:inline-block;vertical-align:middle;background:currentColor;width:13px;height:2px;margin-right:6px}
+.dashed:before{background:repeating-linear-gradient(90deg,currentColor 0 4px,transparent 4px 6px)}
+#ntffNote{font:11px var(--mono);color:var(--dim);margin:-2px 0 6px;min-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #apply{width:100%;justify-content:space-between;color:var(--hot);border-color:#675035;background:#29241e;font-size:12px}
 #apply:hover{background:#423425}
 #apply span{font-size:11px;color:#d8b68a}
@@ -118,8 +121,12 @@ form{position:sticky;top:0}
  #plot,#scope{min-height:0}
 }
 @media(min-width:981px) and (max-height:760px){
- #analysis{flex:3 0 253px}
- #scopeBox{flex:1 0 92px}
- #compare .readings{margin:6px 0;row-gap:3px}
- #compare button{min-height:23px}
+ #analysis{flex:3 0 264px;padding-bottom:6px}
+ #scopeBox{flex:1 0 82px;padding-bottom:6px}
+ #compare .readings{margin:4px 0;row-gap:2px}
+ #ntffNote{margin:-1px 0 4px;min-height:13px}
+ #compare button{min-height:22px}
+ #params .slider{height:22px}
+ .section{padding-bottom:6px}
+ h2{height:24px}
 }

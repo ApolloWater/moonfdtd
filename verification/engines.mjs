@@ -15,6 +15,16 @@ function readPlane(api, mode) {
   const p = api.frame(mode)
   return api.memory ? new Float32Array(api.memory.buffer, p, 336*240) : p
 }
+function waitReady(api, limit = 2400) {
+  let used = 0
+  while (used < limit && api.ntff_status() < 2) {
+    const chunk = Math.min(40, limit - used)
+    api.advance(chunk)
+    used += chunk
+  }
+  assert.equal(api.ntff_status(), 2)
+  assert.equal(api.ntff_ref_ready(), 1)
+}
 
 for (const [scene, variant] of [[0,0],[1,0],[2,0],[2,1],[3,0],[3,3]]) {
   for (const api of [core, fallback]) {
@@ -50,3 +60,48 @@ for (const [scene, variant] of [[0,0],[1,0],[2,0],[2,1],[3,0],[3,3]]) {
   }
   console.log('verified scene', scene, 'variant', variant)
 }
+
+// Dual-engine parity and physics checks for live closed-contour NTFF.
+const snapshot = { core: {}, fallback: {} }
+for (const [label, api] of [['core', core], ['fallback', fallback]]) {
+  api.setup(0, 0, 90, 12, 24, 1.5)
+  waitReady(api)
+  const refPeak = api.ntff_info(1)
+  assert.ok(refPeak > 0)
+  let peakDeg = -90, peakVal = -1
+  for (let d = -90; d <= 90; d++) {
+    const v = api.ntff_live(d)
+    if (v > peakVal) { peakVal = v; peakDeg = d }
+  }
+  assert.equal(peakDeg, 30)
+  const emptyRef = Array.from({length: 361}, (_, i) => api.ntff_ref(i - 180))
+  for (let y = 58; y <= 112; y += 4) api.paint(130, y, 4, 2, 1.5, 1)
+  assert.equal(api.ntff_status(), 0)
+  assert.equal(api.ntff_live(30), 0)
+  assert.equal(api.ntff_ref_ready(), 1)
+  waitReady(api)
+  assert.ok(Math.abs(api.beam(30, 90) - 1) < 1e-3)
+  const dropDb = 20 * Math.log10(api.ntff_live(30) / refPeak)
+  assert.ok(dropDb < -3.0, label + ' dropDb=' + dropDb)
+  const baffleLive = Array.from({length: 361}, (_, i) => api.ntff_live(i - 180))
+  for (let y = 54; y <= 118; y += 4) api.paint(130, y, 6, 0, 1.5, 1)
+  waitReady(api)
+  const recDb = 20 * Math.log10(api.ntff_live(30) / api.ntff_ref(30))
+  assert.ok(Math.abs(recDb) < 0.15, label + ' recDb=' + recDb)
+  api.paint(24, 120, 2, 2, 1.5, 1)
+  assert.equal(api.ntff_status(), 3)
+  assert.equal(api.ntff_live(30), 0)
+  api.paint(24, 120, 4, 0, 1.5, 1)
+  assert.equal(api.ntff_status(), 0)
+  snapshot[label] = { refPeak, emptyRef, baffleLive, dropDb, recDb }
+}
+let maxDiff = 0
+for (let i = 0; i < 361; i++) {
+  maxDiff = Math.max(
+    maxDiff,
+    Math.abs(snapshot.core.emptyRef[i] - snapshot.fallback.emptyRef[i]),
+    Math.abs(snapshot.core.baffleLive[i] - snapshot.fallback.baffleLive[i]),
+  )
+}
+assert.ok(maxDiff < 1e-12, 'NTFF parity drift ' + maxDiff)
+console.log('verified NTFF parity maxDiff', maxDiff.toExponential(3), 'drop_dB', snapshot.core.dropDb.toFixed(2), 'rec_dB', snapshot.core.recDb.toFixed(4))

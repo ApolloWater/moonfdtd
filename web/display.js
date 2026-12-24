@@ -137,13 +137,28 @@ function render(){
   c.drawImage(texture,ox,oy,cell*W,cell*H)
   c.drawImage(overlay,0,0,w,h)
   if(scene===0){
+    const st=engine.ntff_status()
+    const cl=engine.ntff_info(12),cr=engine.ntff_info(13),cb=engine.ntff_info(14),ct=engine.ntff_info(15)
+    const badRim=st===3,badTx=st===4
+    c.save()
+    c.setLineDash([5,4])
+    c.lineWidth=badRim?1.6:1.1
+    c.strokeStyle=badRim?'#ff6b6be6':badTx?'#ff6b6ba8':'#4fd8c499'
+    c.strokeRect(ox+cl*cell,oy+cb*cell,(cr-cl+1)*cell,(ct-cb+1)*cell)
+    c.restore()
+    if(w>660){
+      const label=badRim?'NTFF INVALID · rim crossed':badTx?'NTFF INVALID · TX occluded':'NTFF contour'
+      text(c,label,ox+(cr-1)*cell,oy+(cb+2)*cell+8,badRim||badTx?warn:'#72e4c9','right')
+    }
     const a=ox+64.5*cell
     for(let j=-6;j<=6;j++){
-      const b=oy+(120.5+j*num('pitch'))*cell
-      c.fillStyle='#ffdd91';c.strokeStyle='#100e09'
+      const sy=120+j*num('pitch')
+      const b=oy+(sy+.5)*cell
+      const blocked=badTx && engine.field(64,sy,3)!==1
+      c.fillStyle=blocked?'#ff6b6b':'#ffdd91';c.strokeStyle='#100e09'
       c.beginPath();c.arc(a,b,Math.max(2,1.3*cell),0,2*Math.PI);c.fill();c.stroke()
     }
-    if(w>600)text(c,'TX ×13',a-16,oy+(120-6*num('pitch'))*cell-14,gold)
+    if(w>600)text(c,'TX ×13',a-16,oy+(120-6*num('pitch'))*cell-14,badTx?warn:gold)
   } else if(scene===3 && variant%2===0)marker(c,86,120,'TX',gold)
   else {
     const lineX=ox+(scene===1?32.5:38.5)*cell

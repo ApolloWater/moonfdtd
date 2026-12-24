@@ -6,44 +6,143 @@ function path(c,points,color,width=1.5){
   for(const p of points)c.lineTo(...p)
   c.stroke()
 }
+function findPeaks(angles,values){
+  const idx=[]
+  let maxV=-1e9
+  for(let i=0;i<angles.length;i++){
+    if(angles[i]>=-90 && angles[i]<=90 && values[i]!==null && values[i]>maxV)maxV=values[i]
+  }
+  if(maxV<-15)return []
+  const cands=[]
+  for(let i=1;i<angles.length-1;i++){
+    const a=angles[i],v=values[i]
+    if(a<-90 || a>90 || v===null || v<maxV-3 || v<-15)continue
+    if(v>=values[i-1] && v>=values[i+1])cands.push([a,v])
+  }
+  cands.sort((p,q)=>q[1]-p[1])
+  for(const [a] of cands){
+    if(idx.every(p=>Math.abs(p-a)>=8))idx.push(a)
+  }
+  idx.sort((a,b)=>a-b)
+  return idx.slice(0,3)
+}
 function polar(c,w,h){
-  const phase=num('phase'),target=num('target')
+  const phase=num('phase'),pitch=num('pitch'),wave=num('wave'),target=num('target')
   optimum=engine.scan(target)
-  const radius=Math.min(w/2-22,h/2-16)
+  const st=engine.ntff_status()
+  const refReady=engine.ntff_ref_ready()===1
+  const liveReady=st===2
+  const refPeak=engine.ntff_info(1)
+  const valid=liveReady && refReady && refPeak>0
+  const drift=engine.ntff_info(2),fluxDrift=engine.ntff_info(3)
+  const winCount=engine.ntff_info(5),winLen=engine.ntff_info(6),waitLeft=engine.ntff_info(7)
+  const readyTick=engine.ntff_info(8),refTick=engine.ntff_info(9),hasObs=engine.ntff_info(10)===1
+  const winStep=engine.ntff_info(16),waitTotal=Math.max(1,engine.ntff_info(17))
+  const radius=Math.min(w/2-26,h/2-19)
   const pt=(angle,r)=>[w/2+r*Math.cos(angle*rad),h/2-r*Math.sin(angle*rad)]
-  for(let j=1;j<=4;j++){
+  const toR=d=>radius*clamp((d+40)/50,0,1)
+  for(const lv of [-30,-20,-10,0,10]){
     c.beginPath()
-    c.arc(w/2,h/2,radius*j/4,0,Math.PI*2)
-    c.lineWidth=1
-    c.strokeStyle='#354151'
+    c.arc(w/2,h/2,toR(lv),0,Math.PI*2)
+    c.lineWidth=lv===0?1.2:1
+    c.strokeStyle=lv===0?'#55687d':'#2f3a48'
     c.stroke()
   }
   for(let a=0;a<360;a+=30){
-    line(c,w/2,h/2,...pt(a,radius),'#2a3441')
-    if(a%90===0 || radius>85){
+    line(c,w/2,h/2,...pt(a,radius),'#27313d')
+    if(a%90===0 || radius>80){
       const [x,y]=pt(a,radius+11)
       text(c,(a>180?a-360:a)+'°',x,y+3,dim,'center',10)
     }
   }
-  for(const j of [1,2,3])text(c,-40+10*j,w/2+2,h/2+radius*j/4,'#bbcadb','left',9)
+  for(const lv of [-20,0,10])text(c,(lv>0?'+':'')+lv,w/2+2,h/2+toR(lv)-2,'#bbcadb','left',8)
   c.setLineDash([3,3])
-  line(c,w/2,h/2,...pt(target,radius+6),'#f0f3ef')
+  line(c,w/2,h/2,...pt(target,radius+5),'#f0f3ef')
   c.setLineDash([])
-  curve=[['angle_deg','manual_dB','scan_dB']]
-  for(let i=-360;i<=360;i++){
-    curve.push([i/2,db(engine.beam(i/2,phase)),db(engine.beam(i/2,optimum))])
+  const header=['angle_deg','ideal_manual_dB','ideal_scan_dB','ref_ntff_dB','live_ntff_dB',
+    'ref_ntff_raw','live_ntff_raw','ref_peak_raw','ntff_status','ntff_valid','ref_ready',
+    'has_obstacle','phase_deg','scan_phase_deg','pitch_cells','wavelength_cells',
+    'target_deg','live_step','ref_step','window_steps','phasor_drift','flux_drift']
+  curve=[header]
+  const angles=[],idealM=[],idealS=[],refDbs=[],liveDbs=[]
+  for(let deg=-180;deg<=180;deg++){
+    const mDb=db(engine.beam(deg,phase))
+    const sDb=db(engine.beam(deg,optimum))
+    const refRaw=refReady?engine.ntff_ref(deg):0
+    const liveRaw=liveReady?engine.ntff_live(deg):0
+    const rDb=(refReady && refPeak>0)?db(refRaw/refPeak):null
+    const lDb=(valid && refPeak>0)?db(liveRaw/refPeak):null
+    angles.push(deg);idealM.push(mDb);idealS.push(sDb);refDbs.push(rDb);liveDbs.push(lDb)
+    curve.push([deg,mDb,sDb,rDb===null?'':rDb,lDb===null?'':lDb,
+      refReady?refRaw:'',liveReady?liveRaw:'',refPeak>0?refPeak:'',
+      st,valid?1:0,refReady?1:0,hasObs?1:0,phase,optimum,pitch,wave,target,
+      readyTick,refTick,winLen,drift,fluxDrift])
   }
-  for(const i of [2,1]){
-    const coords=curve.slice(1).map(row=>pt(row[0],radius*clamp(1+row[i]/40,0,1)))
-    path(c,coords,i===1?blue:gold,1.45)
+  c.save()
+  c.setLineDash([4,3])
+  path(c,angles.map((a,i)=>pt(a,toR(idealS[i]))),'#ffb25599',1.15)
+  path(c,angles.map((a,i)=>pt(a,toR(idealM[i]))),'#74dcfcb8',1.3)
+  c.restore()
+  if(refReady)path(c,angles.map((a,i)=>pt(a,toR(refDbs[i]))),'#cfd8e3cc',1.35)
+  if(valid){
+    path(c,angles.map((a,i)=>pt(a,toR(liveDbs[i]))),mint,1.95)
+    const ti=Math.round(clamp(target,-180,180))+180
+    const [tx,ty]=pt(target,toR(liveDbs[ti]))
+    c.fillStyle=mint;c.strokeStyle='#0c0e12';c.lineWidth=1.2
+    c.beginPath();c.arc(tx,ty,3.5,0,Math.PI*2);c.fill();c.stroke()
   }
-  text(c,'0 dB',6,14)
-  text(c,target+'°',w-8,14,'#eaeff4','right')
-  const score=p=>Number(db(engine.beam(target,p)).toFixed(2)).toFixed(2)+' dB'
-  $('score').textContent=score(phase)
-  $('best').textContent=score(optimum)
+  const fmt=v=>v.toFixed(2)+' dB'
+  text(c,target+'°',w-6,13,'#eaeff4','right',10)
+  let badge='Valid',badgeColor=mint
+  if(st===0){
+    badge='Settling '+Math.round(100*(waitTotal-waitLeft)/waitTotal)+'%'
+    badgeColor=gold
+  }else if(st===1){
+    badge='Sampling W'+(winCount+1)
+    badgeColor=gold
+  }else if(st===3){badge='Rim invalid';badgeColor=warn}
+  else if(st===4){badge='TX occluded';badgeColor=warn}
+  else if(st===5){badge='Low signal';badgeColor=warn}
+  else if(st===6){badge='Unconverged';badgeColor=warn}
+  else if(!refReady){badge='Ref pending';badgeColor=gold}
+  if(!valid)text(c,badge,6,13,badgeColor,'left',10)
+  else text(c,'+10 dB',6,13,dim,'left',10)
+  const ti=Math.round(clamp(target,-180,180))+180
+  $('score').textContent=fmt(db(engine.beam(target,phase)))
+  $('best').textContent=fmt(db(engine.beam(target,optimum)))
   $('hand').textContent=phase+'°'
   $('auto').textContent=optimum+'°'
+  $('refState').textContent=refReady?'@'+refTick:'wait'
+  $('refScore').textContent=refReady?fmt(refDbs[ti]):'—'
+  $('ntffState').textContent=valid?'@'+readyTick:badge
+  $('ntffState').className=valid?'mint':(st>=3? 'warn' : 'amber')
+  $('liveScore').textContent=valid?fmt(liveDbs[ti]):'—'
+  if(valid){
+    const peaks=findPeaks(angles,liveDbs)
+    const pkTxt=peaks.length?peaks.map(a=>a+'°').join(','):'none'
+    const dT=liveDbs[ti]-refDbs[ti]
+    $('ntffNote').textContent='Peak '+pkTxt+' · Δ '+ (dT>=0?'+':'')+dT.toFixed(2)+' dB · drift '+(drift*100).toFixed(2)+'%'
+    $('ntffNote').className=''
+  }else if(st===3){
+    $('ntffNote').textContent='Blocked: clear material outside inner contour rim'
+    $('ntffNote').className='warn'
+  }else if(st===4){
+    $('ntffNote').textContent='Blocked: clear material covering TX source cells'
+    $('ntffNote').className='warn'
+  }else if(st===5){
+    $('ntffNote').textContent='Blocked: weak far-field or non-positive outward flux'
+    $('ntffNote').className='warn'
+  }else if(st===6){
+    $('ntffNote').textContent='Blocked: unconverged (drift '+(drift*100).toFixed(1)+'%)'
+    $('ntffNote').className='warn'
+  }else if(st===1){
+    const pct=winLen>0?Math.round(100*winStep/winLen):0
+    $('ntffNote').textContent='Contour '+winLen+'Δt win · W'+(winCount+1)+' '+pct+'%'+(refReady?'':' · ref pending')
+    $('ntffNote').className=''
+  }else{
+    $('ntffNote').textContent=(hasObs?'Obstacle detected · ':'Empty path · ')+'clearing transient '+waitLeft+'Δt'
+    $('ntffNote').className=''
+  }
 }
 function axis(c,w,h,low,high,n,label){
   const x=i=>37+i*(w-57)/n

@@ -1,0 +1,6 @@
+import {
+  "ApolloWater/moonfdtd" @fd,
+  "moonbitlang/core/math",
+}
+
+pkgtype(kind: "executable")
