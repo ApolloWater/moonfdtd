@@ -1,4 +1,4 @@
-:root{color-scheme:dark;--line:#2a303a;--dim:#99a7b9;--cyan:#75d6ef;--hot:#ffb35c;--mint:#5ef2a6;--silver:#cfd8e3;--warn:#ff7676;--mono:Consolas,"Liberation Mono",monospace;--side:clamp(290px,22vw,320px)}
+:root{color-scheme:dark;--line:#2a303a;--dim:#99a7b9;--cyan:#75d6ef;--hot:#ffb35c;--mint:#5ef2a6;--silver:#cfd8e3;--warn:#ff7676;--coral:#ff8c69;--mono:Consolas,"Liberation Mono",monospace;--side:clamp(290px,22vw,320px)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;display:grid;grid-template-rows:40px minmax(0,1fr) 26px;height:100vh;height:100dvh;background:#0c0e12;color:#dbe2ec;font:13px "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
@@ -68,9 +68,13 @@ input[type=range]::-moz-range-thumb{border:0;border-radius:1px;width:7px;height:
 .cyan:before,.amber:before,.mint:before,.silver:before{content:"";display:inline-block;vertical-align:middle;background:currentColor;width:13px;height:2px;margin-right:6px}
 .dashed:before{background:repeating-linear-gradient(90deg,currentColor 0 4px,transparent 4px 6px)}
 #ntffNote{font:11px var(--mono);color:var(--dim);margin:-2px 0 6px;min-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#apply{width:100%;justify-content:space-between;color:var(--hot);border-color:#675035;background:#29241e;font-size:12px}
+.actions{display:grid;grid-template-columns:1fr 1.25fr;gap:4px}
+.actions button{width:100%;font-size:11.5px;padding:0 5px}
+#apply{color:var(--hot);border-color:#675035;background:#29241e}
 #apply:hover{background:#423425}
-#apply span{font-size:11px;color:#d8b68a}
+#optimize{color:var(--mint);border-color:#2f6e54;background:#162922}
+#optimize:hover:not(:disabled){background:#203d32}
+#optimize:disabled{opacity:.5;cursor:not-allowed}
 #profile,p{margin:10px 0 0;line-height:1.6}
 .exports{padding:9px 10px;gap:5px}
 .exports button{font-size:12px;flex:1;padding:0 4px}
@@ -125,7 +129,7 @@ form{position:sticky;top:0}
  #scopeBox{flex:1 0 82px;padding-bottom:6px}
  #compare .readings{margin:4px 0;row-gap:2px}
  #ntffNote{margin:-1px 0 4px;min-height:13px}
- #compare button{min-height:22px}
+ .actions button{min-height:22px}
  #params .slider{height:22px}
  .section{padding-bottom:6px}
  h2{height:24px}

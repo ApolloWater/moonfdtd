@@ -6,7 +6,13 @@ pub fn advance(Int32) -> Int32
 
 pub fn beam(Double, Double) -> Double
 
+pub fn beam_custom(Double) -> Double
+
+pub fn elem_phase(Int32) -> Double
+
 pub fn field(Int32, Int32, Int32) -> Double
+
+pub fn ntff_before(Int32) -> Double
 
 pub fn ntff_info(Int32) -> Double
 
@@ -17,6 +23,12 @@ pub fn ntff_ref(Int32) -> Double
 pub fn ntff_ref_ready() -> Int32
 
 pub fn ntff_status() -> Int32
+
+pub fn opt_info(Int32) -> Double
+
+pub fn opt_start(Double) -> Int32
+
+pub fn opt_step(Int32) -> Int32
 
 pub fn paint(Int32, Int32, Int32, Int32, Double, Int32) -> Int32
 

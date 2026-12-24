@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id)
 const num = id => Number($(id).value)
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 const W = 336, H = 240, rad = Math.PI/180
-const blue = '#74dcfc', gold = '#ffb255', mint = '#5ef2a6', silver = '#cfd8e3', warn = '#ff7676', dim = '#9caec3'
+const blue = '#74dcfc', gold = '#ffb255', mint = '#5ef2a6', silver = '#cfd8e3', warn = '#ff7676', coral = '#ff8c69', dim = '#9caec3'
 const screen = $('screen')
 let engine, memory, scene=0, variant=0, tool=0, view=0, ticks=0, samples=0
 let hold=false, repaint=true, geometry=true, chartDirty=true
@@ -115,16 +115,25 @@ function advance(n){
 }
 function loop(now){
   if(!hold){
-    const st=scene===0?engine.ntff_status():2
-    const ntffBusy=scene===0 && (st===0 || st===1 || (st===2 && !engine.ntff_ref_ready()))
-    const warm=scene===1?(ticks<2200 || settling>0):(ntffBusy || ticks<485)
-    const amount=warm ? (memory?14:7) : (scene===1?5:2)
-    advance(amount)
-    settling=Math.max(0,settling-amount)
+    const optRun=scene===0 && engine.opt_info(0)===1
+    if(optRun){
+      engine.opt_step(memory?24:12)
+      repaint=true
+    }else{
+      const st=scene===0?engine.ntff_status():2
+      const ntffBusy=scene===0 && (st===0 || st===1 || (st===2 && !engine.ntff_ref_ready()))
+      const warm=scene===1?(ticks<2200 || settling>0):(ntffBusy || ticks<485)
+      const amount=warm ? (memory?14:7) : (scene===1?5:2)
+      advance(amount)
+      settling=Math.max(0,settling-amount)
+    }
   }
   if(scene===0){
     const st=engine.ntff_status()
+    const ost=engine.opt_info(0)
     const key=[st,engine.ntff_ref_ready(),engine.ntff_info(5),engine.ntff_info(8),
+      ost,engine.opt_info(1),engine.opt_info(2),
+      ost===1?Math.floor(engine.opt_info(6)*25):0,
       st===0?Math.floor(engine.ntff_info(7)/24):st===1?Math.floor(engine.ntff_info(16)/12):0].join(':')
     if(key!==ntffKey){ntffKey=key;chartDirty=true}
   }
@@ -200,6 +209,12 @@ function init(api){
     optimum=engine.scan(num('target'))
     $('phase').value=optimum
     $('phase').oninput()
+  }
+  $('optimize').onclick=()=>{
+    if(engine.opt_start(num('target'))===1){
+      pause(false)
+      chartDirty=repaint=true
+    }
   }
   $('pause').onclick=()=>pause(!hold)
   $('step').onclick=()=>{pause(true);advance(1)}

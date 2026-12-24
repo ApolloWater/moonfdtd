@@ -93,6 +93,7 @@ for t in native wasm-gc js; do
 done
 python3 verification/check.py
 python3 verification/ntff_check.py
+python3 verification/adjoint_check.py
 python3 web/build.py
 node verification/engines.mjs
 moon package --frozen --list
@@ -100,9 +101,9 @@ moon package --frozen --list
 
 | 后端 | 严格检查与构建 | 测试 | 脉冲示例 |
 | --- | --- | --- | --- |
-| Native | 通过 | 17/17 | 通过 |
-| Wasm-GC | 通过 | 17/17 | 通过 |
-| JS | 通过 | 17/17 | 通过 |
+| Native | 通过 | 20/20 | 通过 |
+| Wasm-GC | 通过 | 20/20 | 通过 |
+| JS | 通过 | 20/20 | 通过 |
 
 下表为本次复算的最大误差，取三个后端的最差结果。各项阈值在 verification/check.py 中固定，超限时进程失败。
 
@@ -139,14 +140,14 @@ moon package --frozen --list
 
 ## 浏览器和发布
 
-web/build.py 从 web/engine 构建两种产物。0.1.0 的 engine.wasm 为 13917 字节，gzip 后为 6032 字节。0.2.0 基线 release 文件为 22016 字节（gzip 级别 9 为 9524 字节）。加入实时全波 NTFF 状态机与空场参考后，当前本地开发版为 **33740 字节**，gzip 级别 9 后为 **14362 字节**。体积仅指模块，不含界面或回退代码。
+web/build.py 从 web/engine 构建两种产物。0.1.0 的 engine.wasm 为 13917 字节，gzip 后为 6032 字节。0.2.0 基线 release 文件为 22016 字节（gzip 级别 9 为 9524 字节）。加入实时全波 NTFF 状态机与空场参考后，加入实时全波闭面 NTFF 与离散伴随互易优化器后，当前本地开发版为 **40861 字节**，gzip 级别 9 后为 **17268 字节**。体积仅指模块，不含界面或回退代码。
 
 - dist/site/ 为静态站点目录。执行 `python3 -m http.server 8000 --directory dist/site` 可在本机预览。
 - dist/moonfdtd.html 内联样式、脚本、Wasm-GC 和 JS，双击即可离线运行。模块实例化失败时自动加载 JS。
 - 工作台中的瞬时波场来自 FDTD，暖色表示正值，冷色表示负值，色标按场景截幅。强度图为每步权重 0.025 的电场平方指数加权平均。光学与沙盒剖面取 x = 266 的归一化强度。
 - 相控阵极图同屏对比四条曲线（共享 −180° 至 180°、1° 步进及统一 dB 标尺）：虚线理想阵列因子（Ideal AF / Ideal scan，仅用于选相位）、实线空场全波参考（Empty ref，冻结于匹配相位/间距/波长下的无障碍稳态峰值）和实线实时全波闭面 NTFF（Full-wave，复用 @fd.Contour，框选 x = 24…311、y = 19…221）。所有曲线均相对于空场参考峰值归一化（不各自归到 0 dB）。显示坐标 y 向下、图上正角向上，调用 Contour::far(-(deg * RAD)) 统一符号。
-- 调相、改变间距/波长或涂画材质会立即清除旧的全波窗口并重新等待瞬态衰减与相邻窗口收敛（默认等待 480 步，整周期窗口 ≥ 80 步，复相量 L2 漂移 ≤ 1.5% 且外向能流漂移 ≤ 2.5%）。材质越过内留真空保护带、遮挡阵元、信号过弱或超过最大窗口仍未收敛时，界面明确阻断定量比较并隐藏失效曲线。Apply ideal scan 仅优化理想阵列因子，不会针对障碍物做全波相位优化。
-- 相控阵 Curve CSV 现为 362 行（含表头，−180° 至 180°），保留角度与理想曲线并新增 ref_ntff_dB、live_ntff_dB、ref_ntff_raw、live_ntff_raw、ref_peak_raw、ntff_status、ntff_valid、ref_ready、has_obstacle、phase_deg、scan_phase_deg、pitch_cells、wavelength_cells、target_deg、live_step、ref_step、window_steps、phasor_drift 与 flux_drift。未就绪或失效时对应 dB 与 raw 字段留空。相比 0.2.0 的 722 行（0.5° 仅理想阵列因子），字段已明确区分理论值与实测值并支持独立复算。
+- 调相、改变间距/波长或涂画材质会立即清除旧的全波窗口并重新等待瞬态衰减与相邻窗口收敛（默认等待 480 步，整周期窗口 ≥ 80 步，复相量 L2 漂移 ≤ 1.5% 且外向能流漂移 ≤ 2.5%）。材质越过内留真空保护带、遮挡阵元、信号过弱或超过最大窗口仍未收敛时，界面明确阻断定量比较并隐藏失效曲线。Ideal scan 仅优化理想阵列因子；Optimize full-wave 利用离散 Maxwell 洛伦兹互易原理，在单次伴随 FDTD 求解中反演 13 阵元对当前障碍物（PEC 与任意介质）的复耦合，直接给出全局最优单位幅度相位并同屏叠加珊瑚色虚线优化前曲线（Before opt）与目标角跃升连线。
+- 相控阵 Curve CSV 现为 362 行（含表头，−180° 至 180°），保留角度与理想曲线并新增 ref_ntff_dB、live_ntff_dB、ref_ntff_raw、live_ntff_raw、ref_peak_raw、ntff_status、ntff_valid、ref_ready、has_obstacle、phase_deg、scan_phase_deg、pitch_cells、wavelength_cells、target_deg、live_step、ref_step、window_steps、phasor_drift、flux_drift、before_opt_dB、before_opt_raw、opt_active、before_ready、opt_pred_gain_dB、opt_target_deg 以及全部 13 个阵元相位 phi0_deg…phi12_deg。未就绪或失效时对应 dB 与 raw 字段留空。相比 0.2.0 的 722 行（0.5° 仅理想阵列因子），字段已明确区分理论值与实测值并支持独立复算。
 - 波导宽度为 28 格。六个归一化频率为 m/360，m 从 8 到 13。用等路径直波导作为输入和输出的空场参照。600 步矩形窗每 60 步更新一次。改动结构后前 2200 步标记 Settling，实际收敛仍需按曲线判断。画笔改变端口或引入高阶模时，读数只表示点探针响应。
 - Space 暂停或继续，Step 单步，Reset 恢复当前场景。修改透镜折射率、切换实验或激励类型会重置，画笔和调相保留当前场。Export PNG 保存带标尺的场图，Curve CSV 保存当前响应，Probe CSV 导出至多 384 个时间样本。
 - GitHub 仓库需在 Pages 设置中选择 GitHub Actions。推送 main 后，pages.yml 从源码构建站点并上传离线文件，ci.yml 独立执行三端测试和解析复算。

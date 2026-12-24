@@ -150,15 +150,16 @@ function render(){
       const label=badRim?'NTFF INVALID · rim crossed':badTx?'NTFF INVALID · TX occluded':'NTFF contour'
       text(c,label,ox+(cr-1)*cell,oy+(cb+2)*cell+8,badRim||badTx?warn:'#72e4c9','right')
     }
+    const custom=engine.opt_info(1)===1
     const a=ox+64.5*cell
     for(let j=-6;j<=6;j++){
       const sy=120+j*num('pitch')
       const b=oy+(sy+.5)*cell
       const blocked=badTx && engine.field(64,sy,3)!==1
-      c.fillStyle=blocked?'#ff6b6b':'#ffdd91';c.strokeStyle='#100e09'
+      c.fillStyle=blocked?'#ff6b6b':(custom?mint:'#ffdd91');c.strokeStyle='#100e09'
       c.beginPath();c.arc(a,b,Math.max(2,1.3*cell),0,2*Math.PI);c.fill();c.stroke()
     }
-    if(w>600)text(c,'TX ×13',a-16,oy+(120-6*num('pitch'))*cell-14,badTx?warn:gold)
+    if(w>600)text(c,custom?'TX ×13 · 13φ opt':'TX ×13',a-16,oy+(120-6*num('pitch'))*cell-14,badTx?warn:(custom?mint:gold))
   } else if(scene===3 && variant%2===0)marker(c,86,120,'TX',gold)
   else {
     const lineX=ox+(scene===1?32.5:38.5)*cell

@@ -84,3 +84,94 @@ test "phase steering sign, obstacle A/B/A, lazy ref, and invalid guards" {
   assert_true(paint(64, 120, 2, 0, 1.5, 1) == 1)
   assert_true(wait_ntff(2400) == 2)
 }
+
+///|
+fn run_opt(target : Double, max_steps : Int32) -> Int32 {
+  if opt_start(target) != 1 {
+    return -1
+  }
+  let mut left = max_steps
+  while left > 0 && opt_info(0) == 1.0 {
+    let chunk = if left > 40 { 40 } else { left }
+    ignore(opt_step(chunk))
+    left -= chunk
+  }
+  opt_info(0).to_int()
+}
+
+///|
+test "adjoint reciprocity matches empty 90 deg lag, recovers baffle, boosts reflector, guards rim" {
+  // 1. Empty space at +30 deg should recover ~+90 deg uniform phase lag.
+  setup(0, 0, 0.0, 12, 24.0, 1.5)
+  assert_true(wait_ntff(1800) == 2 && ntff_ref_ready() == 1)
+  assert_true(run_opt(30.0, 2400) == 2 && opt_info(1) == 1.0)
+  for j in 0..<12 {
+    let mut d = elem_phase(j + 1) - elem_phase(j)
+    while d > 180.0 {
+      d -= 360.0
+    }
+    while d < -180.0 {
+      d += 360.0
+    }
+    assert_true((d - 90.0).abs() < 1.0)
+  }
+  assert_true(wait_ntff(2400) == 2)
+  let empty_opt_db = 20.0 * @math.log10(ntff_live(30) / ntff_info(1))
+  assert_true(empty_opt_db > -0.05)
+
+  // 2. PEC baffle recovery matches adjoint prediction.
+  tune(90.0, 12, 24.0)
+  assert_true(opt_info(1) == 0.0 && opt_info(2) == 0.0)
+  assert_true(wait_ntff(2400) == 2 && ntff_ref_ready() == 1)
+  let ref_peak = ntff_info(1)
+  for y in 58..<=112 {
+    assert_true(paint(130, y, 4, 2, 1.5, 1) == 1)
+  }
+  assert_true(wait_ntff(2400) == 2)
+  let before_db = 20.0 * @math.log10(ntff_live(30) / ref_peak)
+  assert_true(before_db < -3.0)
+  assert_true(run_opt(30.0, 2400) == 2 && opt_info(2) == 1.0)
+  let pred_gain = opt_info(5)
+  assert_true(wait_ntff(2400) == 2)
+  let actual_gain = 20.0 * @math.log10(ntff_live(30) / ntff_before(30))
+  assert_true(actual_gain > 0.8)
+  assert_true((actual_gain - pred_gain).abs() < 0.15)
+  // 2b. PEC baffle + dielectric block gives large (>4 dB) recovery.
+  tune(90.0, 12, 24.0)
+  for y in 95..<=145 {
+    for x in 160..<=185 {
+      assert_true(paint(x, y, 1, 1, 1.65, 1) == 1)
+    }
+  }
+  assert_true(wait_ntff(2400) == 2 && ntff_ref_ready() == 1)
+  let bd_before = 20.0 * @math.log10(ntff_live(30) / ntff_info(1))
+  assert_true(bd_before < -6.0)
+  assert_true(run_opt(30.0, 2400) == 2 && opt_info(2) == 1.0)
+  let bd_pred = opt_info(5)
+  assert_true(wait_ntff(2400) == 2)
+  let bd_gain = 20.0 * @math.log10(ntff_live(30) / ntff_before(30))
+  assert_true(bd_gain > 3.5)
+  assert_true((bd_gain - bd_pred).abs() < 0.15)
+  // Calling tune with the same 90 deg must exit custom phase mode.
+  tune(90.0, 12, 24.0)
+  assert_true(opt_info(1) == 0.0 && opt_info(2) == 0.0)
+
+  // 3. Invalid rim/source must refuse optimization.
+  assert_true(paint(24, 120, 2, 2, 1.5, 1) == 1)
+  assert_true(opt_start(30.0) == 0)
+  assert_true(paint(24, 120, 4, 0, 1.5, 1) == 1)
+  assert_true(paint(64, 120, 1, 2, 1.5, 1) == 1)
+  assert_true(opt_start(30.0) == 0)
+
+  // 4. Back PEC reflector constructive boost above empty reference.
+  setup(0, 0, 90.0, 12, 24.0, 1.5)
+  assert_true(wait_ntff(1800) == 2 && ntff_ref_ready() == 1)
+  let r_peak = ntff_info(1)
+  for y in 42..<=198 {
+    assert_true(paint(55, y, 2, 2, 1.5, 1) == 1)
+  }
+  assert_true(run_opt(30.0, 2400) == 2)
+  assert_true(wait_ntff(2400) == 2)
+  let boost_db = 20.0 * @math.log10(ntff_live(30) / r_peak)
+  assert_true(boost_db > 1.0)
+}

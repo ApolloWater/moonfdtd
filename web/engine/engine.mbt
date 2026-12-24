@@ -29,6 +29,8 @@ priv struct Instrument {
   mut px : Int32
   mut py : Int32
   mut samples : Int32
+  elem_phase : FixedArray[Double]
+  mut custom_phases : Bool
   scope : FixedArray[Double]
   power : FixedArray[Double]
 }
@@ -49,6 +51,8 @@ let lab : Instrument = {
   px: 246,
   py: 92,
   samples: 0,
+  elem_phase: FixedArray::make(13, 0.0),
+  custom_phases: false,
   scope: FixedArray::make(384, 0.0),
   power: FixedArray::make(SIZE, 0.0),
 }
@@ -83,7 +87,8 @@ pub fn tune(phase : Double, pitch : Int32, wavelength : Double) -> Unit {
     !(wavelength >= 12.0 && wavelength <= 48.0) {
     return
   }
-  let changed = phase != lab.phase_deg ||
+  let changed = lab.custom_phases ||
+    phase != lab.phase_deg ||
     pitch != lab.pitch ||
     wavelength != lab.wavelength
   lab.phase_deg = phase
@@ -91,6 +96,10 @@ pub fn tune(phase : Double, pitch : Int32, wavelength : Double) -> Unit {
   lab.pitch = pitch
   lab.wavelength = wavelength
   lab.k = 360.0 * RAD / wavelength
+  lab.custom_phases = false
+  for j in 0..<13 {
+    lab.elem_phase[j] = (j - 6).to_double() * lab.phase
+  }
   if changed && lab.scene == 0 {
     if lab.array is Some(am) {
       am.on_tune(lab.grid)
@@ -150,7 +159,7 @@ fn drive(g : @fd.Grid, x : Int32, y : Int32, v : Double) -> Unit {
 }
 
 ///|
-fn inject_array(
+fn inject_array_uniform(
   g : @fd.Grid,
   t : Double,
   ramp : Double,
@@ -160,6 +169,21 @@ fn inject_array(
 ) -> Unit {
   for j in 0..<13 {
     let a = k * t - (j - 6).to_double() * phase
+    drive(g, 64, 120 - (j - 6) * pitch, ramp * @math.sin(a))
+  }
+}
+
+///|
+fn inject_array(
+  g : @fd.Grid,
+  t : Double,
+  ramp : Double,
+  k : Double,
+  phases : FixedArray[Double],
+  pitch : Int32,
+) -> Unit {
+  for j in 0..<13 {
+    let a = k * t - phases[j]
     drive(g, 64, 120 - (j - 6) * pitch, ramp * @math.sin(a))
   }
 }
@@ -236,7 +260,7 @@ pub fn advance(steps : Int32) -> Int32 {
       Some(line) => line.inject(g, n, ramp)
       None =>
         if lab.scene == 0 {
-          inject_array(g, t, ramp, lab.k, lab.phase, lab.pitch)
+          inject_array(g, t, ramp, lab.k, lab.elem_phase, lab.pitch)
         } else if lab.scene == 3 && lab.variant % 2 == 0 {
           drive(g, 86, 120, 2.0 * ramp * @math.sin(lab.k * t))
         } else {

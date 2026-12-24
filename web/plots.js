@@ -34,10 +34,27 @@ function polar(c,w,h){
   const liveReady=st===2
   const refPeak=engine.ntff_info(1)
   const valid=liveReady && refReady && refPeak>0
+  const optState=engine.opt_info(0)
+  const custom=engine.opt_info(1)===1
+  const beforeReady=engine.opt_info(2)===1 && refPeak>0
+  const optTarget=engine.opt_info(4)
+  const predGain=engine.opt_info(5)
+  const optProg=engine.opt_info(6)
   const drift=engine.ntff_info(2),fluxDrift=engine.ntff_info(3)
   const winCount=engine.ntff_info(5),winLen=engine.ntff_info(6),waitLeft=engine.ntff_info(7)
   const readyTick=engine.ntff_info(8),refTick=engine.ntff_info(9),hasObs=engine.ntff_info(10)===1
   const winStep=engine.ntff_info(16),waitTotal=Math.max(1,engine.ntff_info(17))
+  const optBtn=$('optimize')
+  if(optState===1){
+    optBtn.textContent='Optimizing '+Math.round(optProg*100)+'%'
+    optBtn.disabled=true
+  }else if(st===3 || st===4){
+    optBtn.textContent='Optimize full-wave'
+    optBtn.disabled=true
+  }else{
+    optBtn.textContent='Optimize full-wave'
+    optBtn.disabled=false
+  }
   const radius=Math.min(w/2-26,h/2-19)
   const pt=(angle,r)=>[w/2+r*Math.cos(angle*rad),h/2-r*Math.sin(angle*rad)]
   const toR=d=>radius*clamp((d+40)/50,0,1)
@@ -59,24 +76,31 @@ function polar(c,w,h){
   c.setLineDash([3,3])
   line(c,w/2,h/2,...pt(target,radius+5),'#f0f3ef')
   c.setLineDash([])
+  const phiDeg=Array.from({length:13},(_,j)=>engine.elem_phase(j))
   const header=['angle_deg','ideal_manual_dB','ideal_scan_dB','ref_ntff_dB','live_ntff_dB',
     'ref_ntff_raw','live_ntff_raw','ref_peak_raw','ntff_status','ntff_valid','ref_ready',
     'has_obstacle','phase_deg','scan_phase_deg','pitch_cells','wavelength_cells',
-    'target_deg','live_step','ref_step','window_steps','phasor_drift','flux_drift']
+    'target_deg','live_step','ref_step','window_steps','phasor_drift','flux_drift',
+    'before_opt_dB','before_opt_raw','opt_active','before_ready','opt_pred_gain_dB',
+    'opt_target_deg',...phiDeg.map((_,j)=>'phi'+j+'_deg')]
   curve=[header]
-  const angles=[],idealM=[],idealS=[],refDbs=[],liveDbs=[]
+  const angles=[],idealM=[],idealS=[],refDbs=[],liveDbs=[],beforeDbs=[]
   for(let deg=-180;deg<=180;deg++){
-    const mDb=db(engine.beam(deg,phase))
+    const mDb=db(custom?engine.beam_custom(deg):engine.beam(deg,phase))
     const sDb=db(engine.beam(deg,optimum))
     const refRaw=refReady?engine.ntff_ref(deg):0
     const liveRaw=liveReady?engine.ntff_live(deg):0
+    const befRaw=beforeReady?engine.ntff_before(deg):0
     const rDb=(refReady && refPeak>0)?db(refRaw/refPeak):null
     const lDb=(valid && refPeak>0)?db(liveRaw/refPeak):null
-    angles.push(deg);idealM.push(mDb);idealS.push(sDb);refDbs.push(rDb);liveDbs.push(lDb)
+    const bDb=beforeReady?db(befRaw/refPeak):null
+    angles.push(deg);idealM.push(mDb);idealS.push(sDb);refDbs.push(rDb);liveDbs.push(lDb);beforeDbs.push(bDb)
     curve.push([deg,mDb,sDb,rDb===null?'':rDb,lDb===null?'':lDb,
       refReady?refRaw:'',liveReady?liveRaw:'',refPeak>0?refPeak:'',
       st,valid?1:0,refReady?1:0,hasObs?1:0,phase,optimum,pitch,wave,target,
-      readyTick,refTick,winLen,drift,fluxDrift])
+      readyTick,refTick,winLen,drift,fluxDrift,
+      bDb===null?'':bDb,beforeReady?befRaw:'',custom?1:0,beforeReady?1:0,predGain,optTarget,
+      ...phiDeg])
   }
   c.save()
   c.setLineDash([4,3])
@@ -84,17 +108,34 @@ function polar(c,w,h){
   path(c,angles.map((a,i)=>pt(a,toR(idealM[i]))),'#74dcfcb8',1.3)
   c.restore()
   if(refReady)path(c,angles.map((a,i)=>pt(a,toR(refDbs[i]))),'#cfd8e3cc',1.35)
+  const ti=Math.round(clamp(target,-180,180))+180
+  if(beforeReady){
+    c.save()
+    c.setLineDash([2,2])
+    path(c,angles.map((a,i)=>pt(a,toR(beforeDbs[i]))),'#ff8c69d9',1.45)
+    c.restore()
+    const [bx,by]=pt(target,toR(beforeDbs[ti]))
+    c.strokeStyle=coral;c.lineWidth=1.4
+    c.beginPath();c.arc(bx,by,3.2,0,Math.PI*2);c.stroke()
+    if(valid){
+      const [tx,ty]=pt(target,toR(liveDbs[ti]))
+      line(c,bx,by,tx,ty,mint,2.2)
+    }
+  }
   if(valid){
     path(c,angles.map((a,i)=>pt(a,toR(liveDbs[i]))),mint,1.95)
-    const ti=Math.round(clamp(target,-180,180))+180
     const [tx,ty]=pt(target,toR(liveDbs[ti]))
     c.fillStyle=mint;c.strokeStyle='#0c0e12';c.lineWidth=1.2
     c.beginPath();c.arc(tx,ty,3.5,0,Math.PI*2);c.fill();c.stroke()
   }
   const fmt=v=>v.toFixed(2)+' dB'
+  const fmtDelta=v=>(v>=0?'+':'')+v.toFixed(2)+' dB'
   text(c,target+'°',w-6,13,'#eaeff4','right',10)
   let badge='Valid',badgeColor=mint
-  if(st===0){
+  if(optState===1){
+    badge='Adjoint '+Math.round(optProg*100)+'%'
+    badgeColor=mint
+  }else if(st===0){
     badge='Settling '+Math.round(100*(waitTotal-waitLeft)/waitTotal)+'%'
     badgeColor=gold
   }else if(st===1){
@@ -105,23 +146,36 @@ function polar(c,w,h){
   else if(st===5){badge='Low signal';badgeColor=warn}
   else if(st===6){badge='Unconverged';badgeColor=warn}
   else if(!refReady){badge='Ref pending';badgeColor=gold}
-  if(!valid)text(c,badge,6,13,badgeColor,'left',10)
+  if(!valid || optState===1)text(c,badge,6,13,badgeColor,'left',10)
   else text(c,'+10 dB',6,13,dim,'left',10)
-  const ti=Math.round(clamp(target,-180,180))+180
-  $('score').textContent=fmt(db(engine.beam(target,phase)))
+  $('score').textContent=fmt(db(custom?engine.beam_custom(target):engine.beam(target,phase)))
   $('best').textContent=fmt(db(engine.beam(target,optimum)))
-  $('hand').textContent=phase+'°'
+  $('hand').textContent=custom?'13φ opt':phase+'°'
   $('auto').textContent=optimum+'°'
   $('refState').textContent=refReady?'@'+refTick:'wait'
   $('refScore').textContent=refReady?fmt(refDbs[ti]):'—'
   $('ntffState').textContent=valid?'@'+readyTick:badge
-  $('ntffState').className=valid?'mint':(st>=3? 'warn' : 'amber')
+  $('ntffState').className=valid?'mint':(st>=3? 'warn' : (optState===1?'mint':'amber'))
   $('liveScore').textContent=valid?fmt(liveDbs[ti]):'—'
-  if(valid){
+  if(optState===1){
+    $('ntffNote').textContent='Adjoint reciprocity solve '+Math.round(optProg*100)+'% for '+optTarget+'°…'
+    $('ntffNote').className='mint'
+  }else if(optState===3){
+    $('ntffNote').textContent='Optimize failed: no physical coupling to '+optTarget+'°'
+    $('ntffNote').className='warn'
+  }else if(valid && beforeReady){
+    const peaks=findPeaks(angles,liveDbs)
+    const pkTxt=peaks.length?peaks.map(a=>a+'°').join(','):'none'
+    $('ntffNote').textContent='Opt '+fmtDelta(liveDbs[ti]-beforeDbs[ti])+' (was '+beforeDbs[ti].toFixed(2)+') · peak '+pkTxt
+    $('ntffNote').className='mint'
+  }else if(!valid && custom){
+    $('ntffNote').textContent='13φ opt applied (pred '+fmtDelta(predGain)+') · verifying NTFF…'
+    $('ntffNote').className='mint'
+  }else if(valid){
     const peaks=findPeaks(angles,liveDbs)
     const pkTxt=peaks.length?peaks.map(a=>a+'°').join(','):'none'
     const dT=liveDbs[ti]-refDbs[ti]
-    $('ntffNote').textContent='Peak '+pkTxt+' · Δ '+ (dT>=0?'+':'')+dT.toFixed(2)+' dB · drift '+(drift*100).toFixed(2)+'%'
+    $('ntffNote').textContent='Peak '+pkTxt+' · Δ '+fmtDelta(dT)+' · drift '+(drift*100).toFixed(2)+'%'
     $('ntffNote').className=''
   }else if(st===3){
     $('ntffNote').textContent='Blocked: clear material outside inner contour rim'

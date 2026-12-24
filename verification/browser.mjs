@@ -224,23 +224,34 @@ try {
           await screenshot(key + "-empty")
         }
 
-        // Paint PEC baffle in the +30 deg beam path -> invalidates live, keeps Ideal AF & ref intact.
+        // Paint PEC baffle + dielectric block -> invalidates live, keeps Ideal AF & ref intact.
         await stroke(2, 130, 56, 114, 5)
+        await stroke(1, 172, 102, 138, 12)
         const immediateState = await read("ntffState")
         assert.ok(!immediateState.startsWith("@"), key + " expected immediate invalidation, got " + immediateState)
         assert.equal(await read("liveScore"), "—")
-        assert.equal(await read("medium"), "PEC")
-        await wait("document.getElementById('ntffState').textContent.startsWith('@')", 320)
+        await wait("document.getElementById('ntffState').textContent.startsWith('@')", 340)
         const idealAfter = parseDb(await read("score"))
         const liveBaffle = parseDb(await read("liveScore"))
         const dropDb = liveBaffle - refEmpty
         assert.equal(idealAfter, idealBefore, key + " ideal AF must not change")
-        assert.ok(dropDb < -2.0, key + " expected >2 dB baffle drop, got " + dropDb.toFixed(2))
+        assert.ok(dropDb < -3.0, key + " expected >3 dB drop, got " + dropDb.toFixed(2))
         if (key === "site-1440-gc" || key === "site-1280-gc") {
           await screenshot(key + "-baffle")
         }
 
-        // Export curve CSV while perturbed & valid and independently recompute target dB.
+        // Run full-wave adjoint phase optimization and verify before/after recovery.
+        await click("#optimize")
+        await wait("document.getElementById('hand').textContent === '13φ opt'", 360)
+        await wait("document.getElementById('ntffState').textContent.startsWith('@')", 360)
+        const liveOpt = parseDb(await read("liveScore"))
+        const optGainDb = liveOpt - liveBaffle
+        assert.ok(optGainDb > 2.0, key + " expected >2 dB adjoint gain, got " + optGainDb.toFixed(2))
+        if (key === "site-1440-gc" || key === "site-1280-gc") {
+          await screenshot(key + "-optimized")
+        }
+
+        // Export curve CSV in optimized valid state and independently recompute both target dB and gain.
         const curveFile = path.join(downloads, "moonfdtd-curve.csv")
         if (fs.existsSync(curveFile)) fs.unlinkSync(curveFile)
         await click("#csv")
@@ -253,37 +264,50 @@ try {
         const idxLiveRaw = headers.indexOf("live_ntff_raw")
         const idxRefPeak = headers.indexOf("ref_peak_raw")
         const idxValid = headers.indexOf("ntff_valid")
+        const idxBefDb = headers.indexOf("before_opt_dB")
+        const idxBefRaw = headers.indexOf("before_opt_raw")
+        const idxOptActive = headers.indexOf("opt_active")
+        const idxBefReady = headers.indexOf("before_ready")
         for (const r of curveRows.slice(1)) {
           const cols = r.split(",")
           assert.equal(cols[idxValid], "1")
+          assert.equal(cols[idxOptActive], "1")
+          assert.equal(cols[idxBefReady], "1")
           assert.ok(cols.every(v => v !== "" && Number.isFinite(Number(v))))
         }
         const row30 = curveRows.slice(1).map(r => r.split(",")).find(c => Number(c[idxAngle]) === 30)
         assert.ok(row30)
         const recomputed = 20 * Math.log10(Number(row30[idxLiveRaw]) / Number(row30[idxRefPeak]))
+        const recomputedGain = 20 * Math.log10(Number(row30[idxLiveRaw]) / Number(row30[idxBefRaw]))
         assert.ok(Math.abs(recomputed - Number(row30[idxLiveDb])) < 1e-6)
-        assert.ok(Math.abs(recomputed - liveBaffle) < 0.02)
+        assert.ok(Math.abs(recomputedGain - (Number(row30[idxLiveDb]) - Number(row30[idxBefDb]))) < 1e-6)
+        assert.ok(Math.abs(recomputed - liveOpt) < 0.02)
         fs.renameSync(curveFile, path.join(downloads, "moonfdtd-curve-" + key + ".csv"))
 
-        // Erase baffle -> re-converges near empty reference.
+        // Restore ideal uniform scan, erase obstacles, verify recovery to empty reference.
+        await click("#apply")
+        await wait("document.getElementById('hand').textContent === '90°'", 50)
         await stroke(3, 130, 50, 120, 8)
-        await wait("document.getElementById('ntffState').textContent.startsWith('@')", 320)
+        await stroke(3, 172, 90, 150, 14)
+        await wait("document.getElementById('ntffState').textContent.startsWith('@')", 340)
         const liveErased = parseDb(await read("liveScore"))
         assert.ok(Math.abs(liveErased - refEmpty) < 0.2, key + " erase recovery " + liveErased + " vs " + refEmpty)
 
-        // Crossing contour rim must explicitly invalidate comparison.
+        // Crossing contour rim must explicitly invalidate comparison and disable optimize.
         await stroke(2, 24, 118, 122, 3)
         assert.equal(await read("ntffState"), "Rim invalid")
         assert.equal(await read("liveScore"), "—")
+        assert.equal(await js("document.getElementById('optimize').disabled"), true)
         if (key === "site-1440-gc") await screenshot(key + "-rim-invalid")
         await stroke(3, 24, 114, 126, 6)
         assert.ok((await read("ntffState")).startsWith("Settling"))
 
         console.log(
-          "NTFF A/B/A",
+          "NTFF A/B/Opt/A",
           "empty=" + liveEmpty.toFixed(2),
           "baffle=" + liveBaffle.toFixed(2),
-          "drop=" + dropDb.toFixed(2) + "dB",
+          "opt=" + liveOpt.toFixed(2),
+          "gain=+" + optGainDb.toFixed(2) + "dB",
           "erased=" + liveErased.toFixed(2),
         )
 

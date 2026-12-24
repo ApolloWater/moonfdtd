@@ -105,3 +105,47 @@ for (let i = 0; i < 361; i++) {
 }
 assert.ok(maxDiff < 1e-12, 'NTFF parity drift ' + maxDiff)
 console.log('verified NTFF parity maxDiff', maxDiff.toExponential(3), 'drop_dB', snapshot.core.dropDb.toFixed(2), 'rec_dB', snapshot.core.recDb.toFixed(4))
+
+// Dual-engine parity for full-wave adjoint phase optimization (PEC baffle + dielectric block).
+function runOpt(api, target, limit = 2400) {
+  assert.equal(api.opt_start(target), 1)
+  let used = 0
+  while (used < limit && api.opt_info(0) === 1) {
+    const chunk = Math.min(40, limit - used)
+    api.opt_step(chunk)
+    used += chunk
+  }
+  assert.equal(api.opt_info(0), 2)
+  assert.equal(api.opt_info(1), 1)
+  assert.equal(api.opt_info(2), 1)
+}
+const optSnap = { core: {}, fallback: {} }
+for (const [label, api] of [['core', core], ['fallback', fallback]]) {
+  api.setup(0, 0, 90, 12, 24, 1.5)
+  waitReady(api)
+  for (let y = 58; y <= 112; y += 4) api.paint(130, y, 4, 2, 1.5, 1)
+  for (let y = 100; y <= 140; y += 8) api.paint(172, y, 10, 1, 1.65, 1)
+  waitReady(api)
+  const before30 = api.ntff_live(30)
+  runOpt(api, 30)
+  const predGain = api.opt_info(5)
+  waitReady(api)
+  const actualGain = 20 * Math.log10(api.ntff_live(30) / api.ntff_before(30))
+  assert.ok(actualGain > 2.0, label + ' actualGain=' + actualGain)
+  assert.ok(Math.abs(actualGain - predGain) < 0.25, label + ' pred=' + predGain + ' actual=' + actualGain)
+  assert.ok(Math.abs(api.ntff_before(30) - before30) === 0)
+  const phases = Array.from({length: 13}, (_, j) => api.elem_phase(j))
+  const optLive = Array.from({length: 361}, (_, i) => api.ntff_live(i - 180))
+  api.paint(24, 120, 2, 2, 1.5, 1)
+  assert.equal(api.opt_start(30), 0)
+  optSnap[label] = { phases, optLive, predGain, actualGain }
+}
+let maxOptDiff = 0
+for (let i = 0; i < 361; i++) {
+  maxOptDiff = Math.max(maxOptDiff, Math.abs(optSnap.core.optLive[i] - optSnap.fallback.optLive[i]))
+}
+for (let j = 0; j < 13; j++) {
+  maxOptDiff = Math.max(maxOptDiff, Math.abs(optSnap.core.phases[j] - optSnap.fallback.phases[j]))
+}
+assert.ok(maxOptDiff < 1e-12, 'Adjoint parity drift ' + maxOptDiff)
+console.log('verified adjoint parity maxDiff', maxOptDiff.toExponential(3), 'pred_dB', optSnap.core.predGain.toFixed(2), 'actual_dB', optSnap.core.actualGain.toFixed(2))

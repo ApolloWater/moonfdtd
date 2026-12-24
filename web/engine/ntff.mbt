@@ -313,6 +313,16 @@ priv struct ArrayMeas {
   mut ref_grid : @fd.Grid?
   mut ref_runner : NtffRunner?
   mut ref_ticks : Int32
+  before_mags : FixedArray[Double]
+  mut before_ready : Bool
+  mut before_tick : Int32
+  mut opt : AdjointOpt?
+  mut opt_state : Int32
+  mut opt_target : Double
+  mut opt_pred_gain_db : Double
+  mut opt_drift : Double
+  mut opt_steps_used : Int32
+  mut opt_coupling : Double
 }
 
 ///|
@@ -333,6 +343,16 @@ fn array_new(g : @fd.Grid, omega : Double, wavelength : Double) -> ArrayMeas {
     ref_grid: None,
     ref_runner: None,
     ref_ticks: 0,
+    before_mags: FixedArray::make(NTFF_ANGLES, 0.0),
+    before_ready: false,
+    before_tick: 0,
+    opt: None,
+    opt_state: OPT_IDLE,
+    opt_target: 0.0,
+    opt_pred_gain_db: 0.0,
+    opt_drift: 1.0,
+    opt_steps_used: 0,
+    opt_coupling: 0.0,
   }
 }
 
@@ -360,6 +380,7 @@ fn ArrayMeas::on_tune(self : ArrayMeas, g : @fd.Grid) -> Unit {
   let win_len = ntff_window_steps(lab.wavelength)
   self.epoch += 1
   self.has_obstacle = obs
+  self.reset_opt()
   self.live.reset(lab.k, win_len, st)
   self.ref_ready = false
   self.ref_peak = 0.0
@@ -381,6 +402,7 @@ fn ArrayMeas::on_paint(self : ArrayMeas, g : @fd.Grid) -> Unit {
   let win_len = ntff_window_steps(lab.wavelength)
   self.epoch += 1
   self.has_obstacle = obs
+  self.reset_opt()
   self.live.reset(lab.k, win_len, st)
   let ref_matches = self.ref_ready &&
     self.ref_phase == lab.phase_deg &&
@@ -421,7 +443,7 @@ fn ArrayMeas::step(self : ArrayMeas, g : @fd.Grid, tick : Int32) -> Unit {
     } else {
       1.0
     }
-    inject_array(rg, t, ramp, lab.k, lab.phase, lab.pitch)
+    inject_array_uniform(rg, t, ramp, lab.k, lab.phase, lab.pitch)
     rg.step()
     self.ref_ticks = n + 1
     rr.step(rg, self.ref_ticks)
