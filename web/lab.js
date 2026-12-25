@@ -8,7 +8,8 @@ let engine, memory, scene=0, variant=0, tool=0, view=0, ticks=0, samples=0
 let hold=false, repaint=true, geometry=true, chartDirty=true
 let probe=[246,80], mouse=null, drag=null, curve=[], trace=[], optimum=0
 let start=performance.now(), frames=0, steps=0, settling=0, ntffKey='', undoStack=[], strokeLog=[], preStroke=null, activeStroke=null
-const magnetic = () => scene===3 && variant>=2
+const isScatter = () => scene===2 && variant>=2
+const magnetic = () => (scene===3 && variant>=2) || (scene===2 && variant===3)
 const component = () => magnetic() ? 'Hz' : 'Ez'
 const inline = null
 
@@ -57,8 +58,19 @@ function moveProbe(x,y){
   $('point').textContent=component()+'  ('+probe.join(', ')+')'
   repaint=true
 }
+function syncOpticsUI(){
+  const sc=isScatter()
+  $('target').parentNode.hidden=scene!==0 && !sc
+  $('target').parentNode.firstChild.textContent=sc?'Angle':'Target'
+  $('index').parentNode.hidden=scene!==2 || variant===1
+  $('index').parentNode.firstChild.textContent=sc?'Cylinder n':'Lens index'
+  if(scene===2){
+    $('source').innerHTML='Wave optics<span>'+(sc?'Oblique TFSF':'Line source')+'</span>'
+    $('chartTitle').innerHTML=sc?'Bistatic RCS<span>dB · σ/λ</span>':'Screen intensity<span>x = 266 Δ</span>'
+  }
+}
 function reset(){
-  engine.setup(scene,variant,num('phase'),num('pitch'),num('wave'),num('index'))
+  engine.setup(scene,variant,isScatter()?num('target'):num('phase'),num('pitch'),num('wave'),num('index'))
   ticks=0
   settling=0
   moveProbe(...[[246,66],[224,66],[229,120],[234,120]][scene])
@@ -82,14 +94,14 @@ function select(i){
   $('index').parentNode.hidden=i!==2
   $('wave').parentNode.hidden=i===1
   $('variant').replaceChildren()
-  const choices=[[],[],['Lens','Double slit'],['Ez point','Ez line','Hz point','Hz line']][i]
+  const choices=[[],[],['Lens','Double slit','Scatter TMz','Scatter TEz'],['Ez point','Ez line','Hz point','Hz line']][i]
   choices.forEach((title,j)=>{
     const b=document.createElement('button')
     b.dataset.variant=j
     b.textContent=title
     b.onclick=()=>{
       variant=j
-      $('index').parentNode.hidden=i!==2 || variant!==0
+      syncOpticsUI()
       pressed('variant',j)
       reset()
     }
@@ -101,6 +113,7 @@ function select(i){
   $('profile').hidden=i<2
   $('chartTitle').innerHTML=['Far-field pattern<span>dB · rel. empty ref</span>','Port response<span>dB / f</span>',
     'Screen intensity<span>x = 266 Δ</span>','Screen intensity<span>x = 266 Δ</span>'][i]
+  syncOpticsUI()
   labels()
   reset()
   pause(false)
@@ -125,9 +138,11 @@ function loop(now){
     }else{
       const st=scene===0?engine.ntff_status():2
       const gst=scene===1?engine.guide_info(0):2
+      const sst=isScatter()?engine.scat_status():2
       const ntffBusy=scene===0 && (st===0 || st===1 || (st===2 && !engine.ntff_ref_ready()))
       const guideBusy=scene===1 && (gst===0 || gst===1 || settling>0)
-      const warm=guideBusy || ntffBusy || ticks<485
+      const scatBusy=isScatter() && (sst===0 || sst===1)
+      const warm=guideBusy || ntffBusy || scatBusy || ticks<485
       const amount=warm ? (memory?14:7) : (scene===1?5:2)
       advance(amount)
       settling=Math.max(0,settling-amount)
@@ -144,10 +159,14 @@ function loop(now){
   }else if(scene===1){
     const key=[engine.guide_info(0),engine.guide_info(3),Math.floor(ticks/60)].join(':')
     if(key!==ntffKey){ntffKey=key;chartDirty=true}
+  }else if(isScatter()){
+    const sst=engine.scat_status()
+    const key=[sst,engine.scat_info(4),engine.scat_info(7),engine.scat_info(9),engine.scat_info(10),Math.floor(engine.scat_info(6)/16)].join(':')
+    if(key!==ntffKey){ntffKey=key;chartDirty=true}
   }
   if(repaint){
     render()
-    if(scene!==0 || chartDirty)plotCurve()
+    if((scene!==0 && !isScatter()) || chartDirty)plotCurve()
     scope()
     chartDirty=false
     repaint=false
@@ -211,7 +230,8 @@ function init(api){
     chartDirty=repaint=true
     if(input.id==='gain')calibrate()
     else if(input.id==='index')reset()
-    else if(input.id==='target'){}
+    else if(input.id==='target'){if(isScatter())reset()}
+    else if(input.id==='wave' && isScatter())reset()
     else engine.tune(num('phase'),num('pitch'),num('wave'))
   })
   $('map').onchange=()=>chooseView(view)
@@ -322,7 +342,7 @@ function importSnapshot(text){
   const checkInt=(v,lo,hi)=>{if(!Number.isInteger(v)||v<lo||v>hi)throw Error('invalid integer');return v}
   const checkNum=(v,lo,hi)=>{if(typeof v!=='number'||!Number.isFinite(v)||v<lo||v>hi)throw Error('invalid number');return v}
   const sc=checkInt(s.scene,0,3)
-  const vMax=[0,0,1,3][sc]
+  const vMax=[0,0,3,3][sc]
   const va=checkInt(s.variant,0,vMax)
   const p=s.params||{}
   const wave=checkNum(p.wave,14,38),pitch=checkInt(p.pitch,6,16),phase=checkNum(p.phase,-180,180)
@@ -352,7 +372,7 @@ function importSnapshot(text){
   select(sc)
   if(va!==0){
     variant=va
-    $('index').parentNode.hidden=sc!==2 || variant!==0
+    syncOpticsUI()
     pressed('variant',va)
     reset()
   }

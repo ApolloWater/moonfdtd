@@ -34,6 +34,7 @@ jobs:
           python3 verification/ntff_check.py
           python3 verification/adjoint_check.py
           python3 verification/guide_check.py
+          python3 verification/oblique_check.py
       - name: Exercise both browser engines
         run: |
           python3 web/build.py

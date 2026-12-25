@@ -284,11 +284,124 @@ function profile(c,w,h){
   curve=[['j','mean_E2','relative'],...values.map((v,i)=>[i+14,v,v/peak])]
   $('maximum').textContent='Peak '+peak.toExponential(3)+'  /  j '+(14+values.indexOf(peak))
 }
+function besselJY(maxM,x){
+  const M=maxM+Math.max(40,Math.floor(2*x)+30)
+  const j=new Float64Array(M+2)
+  j[M]=1
+  for(let m=M;m>0;m--)j[m-1]=(2*m/x)*j[m]-j[m+1]
+  let norm=j[0]
+  for(let k=1;k<=Math.floor(M/2);k++)norm+=2*j[2*k]
+  const J=new Float64Array(maxM+1)
+  for(let m=0;m<=maxM;m++)J[m]=j[m]/norm
+  const gamma=0.577215664901532860606512090082402431
+  const c=Math.log(0.5*x)+gamma
+  let sy0=0,sy1=0
+  for(let k=1;k<=Math.floor(M/2);k++)sy0+=((k%2?-1:1)*j[2*k]/norm)/k
+  for(let k=1;k<=Math.floor((M-1)/2);k++)sy1+=((k%2?-1:1)*(2*k+1)/(k*(k+1)))*j[2*k+1]/norm
+  const Y=new Float64Array(maxM+1)
+  Y[0]=(2/Math.PI)*(c*J[0]-2*sy0)
+  if(maxM>=1)Y[1]=(2/Math.PI)*((c-1)*J[1]-J[0]/x-sy1)
+  for(let m=1;m<maxM;m++)Y[m+1]=(2*m/x)*Y[m]-Y[m-1]
+  return {J,Y}
+}
+function mieSqrtRcs(wave,radius,nIndex,incDeg,isTE){
+  const k0=2*Math.PI/wave,x=k0*radius,M=Math.floor(x)+18
+  const {J:J0,Y:Y0}=besselJY(M+1,x)
+  const {J:J1}=besselJY(M+1,k0*nIndex*radius)
+  const dZ=(Z,m)=>m===0?-Z[1]:0.5*(Z[m-1]-Z[m+1])
+  const eta=isTE?1/nIndex:nIndex
+  const ar=new Float64Array(M+1),ai=new Float64Array(M+1)
+  for(let m=0;m<=M;m++){
+    const j0=J0[m],y0=Y0[m],dj0=dZ(J0,m),dy0=dZ(Y0,m),j1=J1[m],dj1=dZ(J1,m)
+    const nr=-(eta*j0*dj1-dj0*j1)
+    const dr=eta*j0*dj1-dj0*j1
+    const di=eta*y0*dj1-dy0*j1
+    const den=dr*dr+di*di
+    ar[m]=nr*dr/den
+    ai[m]=-nr*di/den
+  }
+  const scale=Math.sqrt(2/Math.PI),out=new Float64Array(361)
+  for(let i=0;i<361;i++){
+    const dphi=(i-180-incDeg)*rad
+    let sr=ar[0],si=ai[0]
+    for(let m=1;m<=M;m++){
+      const cm=2*Math.cos(m*dphi)
+      sr+=ar[m]*cm;si+=ai[m]*cm
+    }
+    out[i]=scale*Math.hypot(sr,si)
+  }
+  return out
+}
+function scatterPolar(c,w,h){
+  const st=engine.scat_status()
+  const ready=st===2
+  const incDeg=engine.scat_info(10),nIdx=engine.scat_info(11)
+  const custom=engine.scat_info(9)===1
+  const wave=num('wave'),isTE=variant===3
+  const cx=w/2,cy=h/2,R=Math.min(w,h)/2-24
+  const lo=-40,hi=10
+  const toR=v=>clamp((v-lo)/(hi-lo),0,1)*R
+  const pt=(deg,r)=>{const a=deg*rad;return [cx+r*Math.cos(a),cy-r*Math.sin(a)]}
+  for(const g of [-30,-20,-10,0,10]){
+    const r=toR(g)
+    c.strokeStyle='#2a3545';c.lineWidth=1
+    c.beginPath();c.arc(cx,cy,r,0,2*Math.PI);c.stroke()
+    if(g===0||g===-20||g===10)text(c,(g>0?'+':'')+g,cx+4,cy-r+10,dim,'left',9)
+  }
+  for(let d=0;d<360;d+=30){
+    const [x,y]=pt(d,R)
+    line(c,cx,cy,x,y,'#283343',1)
+  }
+  for(const d of [0,90,-90,180]){
+    const [x,y]=pt(d,R+11)
+    text(c,d+'°',x,y+3,dim,'center',9)
+  }
+  // Incident wave direction ray
+  c.save();c.setLineDash([4,3])
+  line(c,cx,cy,...pt(incDeg,R),'#ffb255aa',1.2)
+  c.restore()
+  const showMie=!custom && nIdx>1
+  const mie=showMie?mieSqrtRcs(wave,16,nIdx,incDeg,isTE):null
+  const live=ready?Array.from({length:361},(_,i)=>engine.scat_rcs(i-180)):null
+  curve=[['angle_deg','mie_sqrt_rcs','mie_dB','live_sqrt_rcs','live_dB','scat_status','custom_geom','inc_deg','wavelength','cyl_index','drift','ready_step']]
+  const drift=engine.scat_info(8),readyStep=engine.scat_info(4)
+  let errNum=0,errDen=0
+  for(let i=0;i<361;i++){
+    const a=i-180,mv=mie?mie[i]:null,lv=live?live[i]:null
+    if(mv!==null && lv!==null){errNum+=(lv-mv)*(lv-mv);errDen+=mv*mv}
+    curve.push([a,mv===null?'':mv,mv===null?'':db(mv),lv===null?'':lv,lv===null?'':db(lv),st,custom?1:0,incDeg,wave,nIdx,drift,readyStep])
+  }
+  if(mie){
+    c.save();c.setLineDash([4,3])
+    path(c,Array.from({length:361},(_,i)=>pt(i-180,toR(db(mie[i])))),'#74dcfccc',1.35)
+    c.restore()
+  }
+  if(live){
+    path(c,Array.from({length:361},(_,i)=>pt(i-180,toR(db(live[i])))),mint,1.65)
+  }
+  const peak=engine.scat_info(1),fwd=engine.scat_info(2),back=engine.scat_info(3)
+  if(st===3){$('maximum').textContent='Rim invalid · clear NTFF contour';$('maximum').className='warn'}
+  else if(st===4){$('maximum').textContent='TFSF invalid · clear box boundary';$('maximum').className='warn'}
+  else if(st===5){$('maximum').textContent='Unconverged · drift '+(drift*100).toFixed(1)+'%';$('maximum').className='warn'}
+  else if(ready){
+    $('maximum').className=''
+    if(nIdx<=1 && !custom)$('maximum').textContent='Vacuum silent · peak '+db(peak).toFixed(1)+' dB'
+    else{
+      const mTxt=mie && errDen>0?' · Mie L2 '+(100*Math.sqrt(errNum/errDen)).toFixed(1)+'%':''
+      $('maximum').textContent='Fwd '+db(fwd).toFixed(1)+' / Back '+db(back).toFixed(1)+' dB'+mTxt
+    }
+  }else{
+    $('maximum').className=''
+    const lbl=st===1?'Sampling ':'Settling '
+    $('maximum').textContent=lbl+'· TFSF θ='+(incDeg>=0?'+':'')+incDeg.toFixed(0)+'° · Mie dashed'
+  }
+}
 function plotCurve(){
   const {c,w,h}=surface($('plot'))
   if(w<1)return
   if(scene===0)polar(c,w,h)
   else if(scene===1)spectrum(c,w,h)
+  else if(isScatter())scatterPolar(c,w,h)
   else profile(c,w,h)
 }
 function scope(){

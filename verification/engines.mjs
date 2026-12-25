@@ -177,3 +177,35 @@ for (let i = 0; i < 12; i++) maxWgDiff = Math.max(maxWgDiff, Math.abs(wgSnap.cor
 for (let i = 0; i < 6; i++) maxWgDiff = Math.max(maxWgDiff, Math.abs(wgSnap.core.m2[i] - wgSnap.fallback.m2[i]))
 assert.ok(maxWgDiff < 1e-12, 'Waveguide modal parity drift ' + maxWgDiff)
 console.log('verified modal waveguide parity maxDiff', maxWgDiff.toExponential(3), 'm13_m2', wgSnap.core.m2[5].toFixed(3))
+
+// Dual-engine parity and Mie scattering checks for oblique TFSF Scatter TMz / TEz modes.
+const scatSnap = { core: {}, fallback: {} }
+for (const [label, api] of [['core', core], ['fallback', fallback]]) {
+  const out = {}
+  for (const variant of [2, 3]) {
+    api.setup(2, variant, 28, 12, 24, 1.6)
+    let used = 0
+    while (used < 2000 && api.scat_status() < 2) {
+      api.advance(60)
+      used += 60
+    }
+    assert.equal(api.scat_status(), 2, label + ' scat variant=' + variant + ' status=' + api.scat_status())
+    assert.ok(api.scat_info(2) > 0.5, label + ' fwd too low')
+    out[variant] = Array.from({length: 361}, (_, i) => api.scat_rcs(i - 180))
+  }
+  assert.equal(api.paint(56, 120, 3, 2, 1.6, 0), 1)
+  assert.equal(api.scat_status(), 4)
+  assert.equal(api.scat_rcs(28), 0)
+  api.setup(2, 2, 28, 12, 24, 1.6)
+  assert.equal(api.paint(28, 120, 3, 2, 1.6, 0), 1)
+  assert.equal(api.scat_status(), 3)
+  scatSnap[label] = out
+}
+let maxScatDiff = 0
+for (const v of [2, 3]) {
+  for (let i = 0; i < 361; i++) {
+    maxScatDiff = Math.max(maxScatDiff, Math.abs(scatSnap.core[v][i] - scatSnap.fallback[v][i]))
+  }
+}
+assert.ok(maxScatDiff < 1e-12, 'Scatter parity drift ' + maxScatDiff)
+console.log('verified oblique scatter parity maxDiff', maxScatDiff.toExponential(3))

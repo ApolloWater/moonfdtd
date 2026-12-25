@@ -32,7 +32,7 @@ function text(c,s,x,y,color=dim,align='left',size=11){
 }
 function calibrate(){
   const bright=$('map').selectedIndex===1
-  const field=[.132,.22,variant===0?.32:.15,variant%2?.2:.106][scene]
+  const field=[.132,.22,variant===0?.32:variant>=2?1.05:.15,variant%2?.2:.106][scene]
   limit=(view===0?field:field*field*(view===1?.62:.95))*10**(-num('gain')/20)
   const stops=view===0?(bright?
     ['9ff9ec','20c4c6','096279','102633','0b1017','3d251b','ab551c','ffb337','fff0ac']:
@@ -160,6 +160,30 @@ function render(){
       c.beginPath();c.arc(a,b,Math.max(2,1.3*cell),0,2*Math.PI);c.fill();c.stroke()
     }
     if(w>600)text(c,custom?'TX ×13 · 13φ opt':'TX ×13',a-16,oy+(120-6*num('pitch'))*cell-14,badTx?warn:(custom?mint:gold))
+  } else if(isScatter()){
+    const st=engine.scat_status()
+    const cl=engine.scat_info(12),cr=engine.scat_info(13),cb=engine.scat_info(14),ct=engine.scat_info(15)
+    const tl=engine.scat_info(16),tr=engine.scat_info(17),tb=engine.scat_info(18),tt=engine.scat_info(19)
+    const ang=engine.scat_info(10),badRim=st===3,badTf=st===4
+    c.save()
+    c.setLineDash([5,4])
+    c.lineWidth=badRim?1.6:1.1
+    c.strokeStyle=badRim?'#ff6b6be6':'#4fd8c499'
+    c.strokeRect(ox+cl*cell,oy+cb*cell,(cr-cl+1)*cell,(ct-cb+1)*cell)
+    c.lineWidth=badTf?1.6:1.2
+    c.strokeStyle=badTf?'#ff6b6be6':'#ffb255b8'
+    c.strokeRect(ox+tl*cell,oy+tb*cell,(tr-tl+1)*cell,(tt-tb+1)*cell)
+    c.restore()
+    const th=-(ang*rad),ax=ox+(tl-14)*cell,ay=oy+120*cell-Math.sin(th)*18*cell
+    const bx=ax+Math.cos(th)*26*cell,by=ay+Math.sin(th)*26*cell
+    line(c,ax,ay,bx,by,badTf?warn:gold,1.8)
+    const hx=Math.cos(th),hy=Math.sin(th)
+    line(c,bx,by,bx-5*hx-3*hy,by-5*hy+3*hx,badTf?warn:gold,1.8)
+    line(c,bx,by,bx-5*hx+3*hy,by-5*hy-3*hx,badTf?warn:gold,1.8)
+    if(w>660){
+      text(c,badRim?'NTFF INVALID · rim crossed':'Scattered-field NTFF',ox+(cr-1)*cell,oy+(cb+2)*cell+8,badRim?warn:'#72e4c9','right')
+      text(c,badTf?'TFSF INVALID · boundary crossed':'TFSF · θ = '+(ang>=0?'+':'')+ang.toFixed(0)+'°',ox+(tl+2)*cell,oy+(tb+2)*cell+8,badTf?warn:gold,'left')
+    }
   } else if(scene===3 && variant%2===0)marker(c,86,120,'TX',gold)
   else {
     const lineX=ox+(scene===1?32.5:38.5)*cell
@@ -173,7 +197,7 @@ function render(){
       text(c,'OUT',ox+277*cell,oy+50*cell,pCol,'left',10)
     }
   }
-  if(scene>=2){
+  if(scene>=2 && !isScatter()){
     c.setLineDash([4,4]);line(c,ox+266*cell,oy+14*cell,ox+266*cell,oy+226*cell,'#f8fafbc0')
     c.setLineDash([])
   }

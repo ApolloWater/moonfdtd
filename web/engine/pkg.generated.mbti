@@ -42,6 +42,12 @@ pub fn probe(Int32, Int32) -> Unit
 
 pub fn scan(Double) -> Int32
 
+pub fn scat_info(Int32) -> Double
+
+pub fn scat_rcs(Int32) -> Double
+
+pub fn scat_status() -> Int32
+
 pub fn set_cell(Int32, Int32, Double) -> Int32
 
 pub fn set_phase(Int32, Double) -> Unit

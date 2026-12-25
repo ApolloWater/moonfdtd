@@ -64,6 +64,7 @@ pub fn Phasor::ratio(Self, Self) -> Self raise Invalid
 
 type Plane
 pub fn Plane::new(Grid, Int32, Int32, Int32, Int32) -> Self raise Invalid
+pub fn Plane::oblique(Grid, Int32, Int32, Int32, Int32, Double, freq? : Double) -> Self raise Invalid
 pub fn Plane::step(Self, Double) -> Unit raise Invalid
 
 pub struct Ports {

@@ -10,6 +10,7 @@ python3 verification/check.py
 python3 verification/ntff_check.py
 python3 verification/adjoint_check.py
 python3 verification/guide_check.py
+python3 verification/oblique_check.py
 python3 web/build.py
 node verification/engines.mjs
 ```
@@ -131,3 +132,20 @@ node verification/engines.mjs
 | 三端两两最大相对差（分母下限 1e-9） | 1.466352049e-08 | 1e-7 |
 
 负向测试中，若忽略双弯头 `m = 13` 的第二横模（仅计 `|S11|² + |S21|²`），功率守恒违背达 `3.576505749e-01`（35.8%）并触发 0.025 上限被阻断。此外，在 16800 步更充分收敛下，带介质柱波导的模态总功率比误差降至 `0.0090`（最差频点 `0.0111`），而未做时间半步插值的原始 `probe().sx` 坡印廷能流比因驻波无功分量产生 `1.184`（18.4% 偏差），定量印证了模态分解的必要性。当前浏览器端模块体积为 **45539 字节**（gzip -9 为 **19088 字节**）。`verification/engines.mjs` 核对 Wasm-GC 与 JS 在 12 个 S 参数及 6 个 M2 转换幅度上的差异为 `0.000e+0`。
+
+## 任意角度色散匹配 TFSF 与 2D Mie 双站 RCS 验证
+
+新增 `Plane::oblique`（色散与离散波阻抗精确匹配 1D 辅助 Yee 线 + 4-点三次 Lagrange 插值）、`verification/oblique` 与 `verification/oblique_check.py`（纯 Python 标准库，内置 Miller 降序 + Neumann 级数 Bessel `J_m / Y_m` 及 Wronskian `< 1e-12` 自检）。下表取 Native、Wasm-GC、JS 三端最差结果。
+
+| 指标 | 实测 | 验收上限 |
+| --- | ---: | ---: |
+| 45° 真空散射区隔离度（TMz / TEz） | 5.949499001e-15 | 1e-12 |
+| 其余四象限（20° / 35° / 127° / −53°）最差隔离度 | 4.606761643e-04 | 1e-3 |
+| 介质柱 TMz（r=14, n=1.6, θ=30°）Mie 相对 L2 误差 | 3.670506372e-02 | 0.045 |
+| 介质柱 TEz（r=14, n=1.6, θ=30°）Mie 相对 L2 误差 | 1.604871426e-02 | 0.025 |
+| PEC 柱 TMz（r=12, θ=−37°）Mie 相对 L2 误差 | 2.984145091e-02 | 0.040 |
+| PEC 柱 TEz（r=12, θ=−37°）Mie 相对 L2 误差 | 6.445175141e-02 | 0.075 |
+| 三端两两最大绝对差 | 3.863576126e-14 | 1e-9 |
+| 三端两两最大相对差（分母下限 1e-9） | 8.182543558e-08 | 1e-7 |
+
+负向测试中，障碍物跨越 TFSF 边界导致泄露升至 `4.646919e-01`（触发阻断）；将 TMz 实测对比 TEz Mie 理论误差升至 `2.053344e-01`；将入射角偏移 `+15°` 误差升至 `2.408842e-01`。`PEC TEz` 的 `6.45%` 误差来自 Yee 网格阶梯化 PEC 切向电边半格偏移（随等效半径增大而趋向 1.0）。当前本地开发版浏览器模块为 **54008 字节**（gzip -9 为 **22266 字节**）。`verification/engines.mjs` 核对 Wasm-GC 与 JS 在 `Scatter TMz / TEz` 全部 361 个角度上的差异为 `0.000e+0`；`verification/browser.mjs` 全部 8 组桌面配置实测默认介质柱 `Scatter TMz` 为 `Fwd 12.8 / Back 3.8 dB · Mie L2 2.6%`，导出 362 行 CSV，跨越 TFSF 边界立即显示 `TFSF invalid` 且 Undo 可恢复。

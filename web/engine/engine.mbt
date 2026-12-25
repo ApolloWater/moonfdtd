@@ -18,6 +18,7 @@ priv struct Instrument {
   mut grid : @fd.Grid
   mut guide : Guide?
   mut array : ArrayMeas?
+  mut scatter : ScatterMeas?
   mut ticks : Int32
   mut scene : Int32
   mut phase : Double
@@ -40,6 +41,7 @@ let lab : Instrument = {
   grid: try! @fd.Grid::new(WIDTH, HEIGHT, DT, 14),
   guide: None,
   array: None,
+  scatter: None,
   ticks: 0,
   scene: 0,
   phase: 0.0,
@@ -120,11 +122,17 @@ pub fn setup(
   if scene < 0 || scene > 3 || !(index >= 1.0 && index <= 2.5) {
     return
   }
-  let mode : @fd.Mode = if scene == 3 && variant >= 2 { TEz } else { TMz }
+  let mode : @fd.Mode = if (scene == 3 && variant >= 2) ||
+    (scene == 2 && variant == 3) {
+    TEz
+  } else {
+    TMz
+  }
   let g = try! @fd.Grid::new(WIDTH, HEIGHT, DT, 14, mode~)
   lab.grid = g
   lab.guide = None
   lab.array = None
+  lab.scatter = None
   lab.ticks = 0
   lab.scene = scene
   lab.variant = variant
@@ -140,8 +148,20 @@ pub fn setup(
     2 => {
       if variant == 0 {
         try! g.paint(132, 120, Lens(78, 24, false), index * index)
-      } else {
+      } else if variant == 1 {
         try! g.paint(121, 120, Slits(119, 5, 27, 6), 1.0, pec=true)
+      } else {
+        let ang = if phase < -70.0 {
+          -70.0
+        } else if phase > 70.0 {
+          70.0
+        } else {
+          phase
+        }
+        if index > 1.0 {
+          try! g.paint(SCAT_CX, SCAT_CY, Disk(SCAT_R), index * index)
+        }
+        lab.scatter = Some(scatter_new(g, ang, lab.wavelength, index))
       }
       probe(248, 120)
     }
@@ -225,6 +245,9 @@ pub fn paint(
       am.on_paint(lab.grid)
     }
   }
+  if lab.scatter is Some(sc) {
+    sc.on_paint(lab.grid)
+  }
   1
 }
 
@@ -255,6 +278,9 @@ pub fn finish_edit() -> Unit {
     if lab.array is Some(am) {
       am.on_paint(lab.grid)
     }
+  }
+  if lab.scatter is Some(sc) {
+    sc.on_paint(lab.grid)
   }
 }
 
@@ -296,21 +322,26 @@ pub fn advance(steps : Int32) -> Int32 {
     } else {
       1.0
     }
-    match lab.guide {
-      Some(line) => line.inject(g, n, ramp)
-      None =>
-        if lab.scene == 0 {
-          inject_array(g, t, ramp, lab.k, lab.elem_phase, lab.pitch)
-        } else if lab.scene == 3 && lab.variant % 2 == 0 {
-          drive(g, 86, 120, 2.0 * ramp * @math.sin(lab.k * t))
-        } else {
-          let v = 0.16 * ramp * @math.sin(lab.k * t)
-          for y in 22..<=218 {
-            drive(g, 38, y, v)
-          }
+    match lab.scatter {
+      Some(sc) => sc.step(g, n, ramp)
+      None => {
+        match lab.guide {
+          Some(line) => line.inject(g, n, ramp)
+          None =>
+            if lab.scene == 0 {
+              inject_array(g, t, ramp, lab.k, lab.elem_phase, lab.pitch)
+            } else if lab.scene == 3 && lab.variant % 2 == 0 {
+              drive(g, 86, 120, 2.0 * ramp * @math.sin(lab.k * t))
+            } else {
+              let v = 0.16 * ramp * @math.sin(lab.k * t)
+              for y in 22..<=218 {
+                drive(g, 38, y, v)
+              }
+            }
         }
+        g.step()
+      }
     }
-    g.step()
     if lab.guide is Some(line) {
       line.record(g, n)
     }

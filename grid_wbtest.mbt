@@ -291,3 +291,82 @@ test "multipole coupling uses a common field and a combined stability bound" {
     }
   }
 }
+
+///|
+test "oblique TFSF validates inputs and isolates TMz/TEz vacuum fields" {
+  let gp = Grid::new(40, 20, 0.6, 6, periodic_y=true)
+  assert_true(
+    try {
+      let _ = Plane::oblique(gp, 10, 29, 2, 17, 0.5)
+      false
+    } catch {
+      Geometry => true
+      _ => false
+    },
+  )
+  let gv = Grid::new(64, 64, 0.6, 8)
+  for ang in [0.0 / 0.0, 1.0 / 0.0] {
+    assert_true(
+      try {
+        let _ = Plane::oblique(gv, 16, 47, 16, 47, ang)
+        false
+      } catch {
+        Signal => true
+        _ => false
+      },
+    )
+  }
+  for f in [0.0, -0.05, 0.45] {
+    assert_true(
+      try {
+        let _ = Plane::oblique(gv, 16, 47, 16, 47, 0.5, freq=f)
+        false
+      } catch {
+        Signal => true
+        _ => false
+      },
+    )
+  }
+  let deg_rad = 3.141592653589793 / 180.0
+  for mode in [TMz, TEz] {
+    for deg in [45.0, 30.0] {
+      let g = Grid::new(96, 96, 0.6, 12, mode~)
+      let p = Plane::oblique(g, 24, 71, 24, 71, deg * deg_rad, freq=0.05)
+      let mut tf = 0.0
+      let mut sf = 0.0
+      for n in 0..<140 {
+        let ramp = if n < 50 {
+          0.5 - 0.5 * @math.cos(n.to_double() * 3.141592653589793 / 50.0)
+        } else {
+          1.0
+        }
+        p.step(
+          ramp * @math.sin(2.0 * 3.141592653589793 * 0.05 * n.to_double() * 0.6),
+        )
+        let a = g.sample(48, 48).abs()
+        if a > tf {
+          tf = a
+        }
+        for k in 20..<=75 {
+          for
+            v in [
+              g.sample(k, 20).abs(),
+              g.sample(k, 75).abs(),
+              g.sample(20, k).abs(),
+              g.sample(75, k).abs(),
+            ] {
+            if v > sf {
+              sf = v
+            }
+          }
+        }
+      }
+      let ratio = sf / tf
+      if deg == 45.0 {
+        assert_true(tf > 0.8 && ratio < 1.0e-12)
+      } else {
+        assert_true(tf > 0.8 && ratio < 1.0e-3)
+      }
+    }
+  }
+}

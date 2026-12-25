@@ -412,7 +412,33 @@ try {
             await stroke(1, 168, 98, 142, 5)
             assert.equal(await read("window"), "Settling")
           }
-          if (i === 2) await click('[data-variant="1"]')
+          if (i === 2) {
+            await click('[data-variant="2"]')
+            await wait("/Mie L2/.test(document.getElementById('maximum').textContent)", 120)
+            const scatText = await read("maximum")
+            const mMatch = scatText.match(/Mie L2 ([0-9.]+)%/)
+            assert.ok(mMatch && Number(mMatch[1]) < 8.0, key + " scatter Mie L2: " + scatText)
+            if (key === "site-1440-gc") {
+              console.log("Scatter TMz:", scatText)
+              const scFile = path.join(downloads, "moonfdtd-curve.csv")
+              if (fs.existsSync(scFile)) fs.unlinkSync(scFile)
+              await click("#csv")
+              for (let k = 0; k < 50 && !fs.existsSync(scFile); k++) await delay(100)
+              assert.ok(fs.existsSync(scFile), "scatter curve csv missing")
+              const scRows = fs.readFileSync(scFile, "utf8").trim().split("\n")
+              assert.equal(scRows.length, 362)
+              fs.renameSync(scFile, path.join(downloads, "moonfdtd-scatter-" + key + ".csv"))
+              await screenshot("scatter-tmz-1440")
+            }
+            // Crossing TFSF box blocks scattering validity, Undo restores Settling.
+            await stroke(2, 56, 116, 124, 3)
+            await wait("/TFSF invalid/.test(document.getElementById('maximum').textContent)", 40)
+            await click("#undo")
+            await wait("/Settling|Sampling/.test(document.getElementById('maximum').textContent)", 40)
+            await click('[data-variant="3"]')
+            await delay(120)
+            await click('[data-variant="1"]')
+          }
           if (i === 3) await click('[data-variant="3"]')
           await timeAtLeast(420)
           await click('[data-view="2"]')
