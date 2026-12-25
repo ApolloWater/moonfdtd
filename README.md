@@ -4,7 +4,7 @@
 
 [打开工作台](https://apollowater.github.io/moonfdtd/) · [公共接口](pkg.generated.mbti) · [基准方法与数据](https://github.com/ApolloWater/moonfdtd/blob/main/docs/BENCHMARK.md)
 
-0.3.0 提供四个实验。相控阵同屏对比理想阵列因子、空场全波参考与实时全波闭面 NTFF（含自动稳态与有效性状态），并提供基于离散 Maxwell 互易的 13 阵元伴随相位优化器；金属波导使用双平面模态投影与导纳功率归一化给出 S 参数及 M2 模式转换；光学实验可切换双凸透镜、双缝以及任意角度色散匹配 TFSF 散射（`Scatter TMz / Scatter TEz`，同屏叠加解析 2D Mie 双站 RCS 与实时散射场 NTFF）；沙盒可选择 TMz 或 TEz 的点源和线源。选择 Metal 或 Dielectric 在场图上拖动可直接修改材料，Erase 恢复真空，Undo / Ctrl+Z 撤销最近 20 笔涂画，Save / Load 支持 `moonfdtd-exp-v1` JSON 实验快照导出与校验导入。选择 Probe 并拖动准星，右侧示波器从新位置重新采集。
+0.4.0 提供四个实验。相控阵同屏对比理想阵列因子、空场全波参考与实时全波闭面 NTFF（含自动稳态与有效性状态），并提供基于离散 Maxwell 互易的 13 阵元伴随相位优化器；金属波导使用双平面模态投影与导纳功率归一化给出 S 参数及 M2 模式转换；光学实验可切换双凸透镜、双缝以及任意角度色散匹配 TFSF 散射（`Scatter TMz / Scatter TEz`，同屏叠加解析 2D Mie 双站 RCS 与实时散射场 NTFF）；沙盒可选择 TMz 或 TEz 的点源和线源。选择 Metal 或 Dielectric 在场图上拖动可直接修改材料，Erase 恢复真空，Undo / Ctrl+Z 撤销最近 20 笔涂画，Save / Load 支持 `moonfdtd-exp-v1` JSON 实验快照导出与校验导入。选择 Probe 并拖动准星，右侧示波器从新位置重新采集。
 
 ## 安装和运行
 
@@ -18,7 +18,7 @@ moon run examples/pulse --target native --frozen --deny-warn
 
 它在 96 × 64 的真空网格中注入高斯脉冲，输出总场区和散射区的峰值，分别约为 0.996 和 6 × 10⁻¹⁶。示例源码位于 examples/pulse/main.mbt。
 
-以下命令安装 Mooncakes 已发布的版本。使用 0.3.0 新接口前请核对版本，尚未发布时可在本仓库直接运行。
+以下命令安装 Mooncakes 已发布的版本。使用 0.4.0 新接口前请核对版本，尚未发布时可在本仓库直接运行。
 
 ```sh
 moon add ApolloWater/moonfdtd
@@ -141,7 +141,7 @@ moon package --frozen --list
 
 ## 浏览器和发布
 
-web/build.py 从 web/engine 构建两种产物。0.1.0 的 engine.wasm 为 13917 字节，gzip 后为 6032 字节。0.2.0 基线 release 文件为 22016 字节（gzip 级别 9 为 9524 字节）。0.3.0 正式版在本地 moonc 1.0.0-rc2 下为 45539 字节（gzip 级别 9 为 19088 字节），在 GitHub Actions moonc 1.0.0-rc3 下为 45506 字节（gzip 级别 9 为 19052 字节）。当前本地开发版新增任意角度色散匹配 TFSF（`Plane::oblique`）与实时 `Scatter TMz / TEz` 双站 RCS 对比后，在本地 moonc 1.0.0-rc2 下为 **54008 字节**（gzip 级别 9 为 **22266 字节**）。体积仅指模块，不含界面或回退代码。
+web/build.py 从 web/engine 构建两种产物。0.1.0 的 engine.wasm 为 13917 字节，gzip 后为 6032 字节。0.2.0 基线 release 文件为 22016 字节（gzip 级别 9 为 9524 字节）。0.3.0 正式版在本地 moonc 1.0.0-rc2 下为 45539 字节（gzip 级别 9 为 19088 字节），在 GitHub Actions moonc 1.0.0-rc3 下为 45506 字节（gzip 级别 9 为 19052 字节）。0.4.0 新增任意角度色散匹配 TFSF（`Plane::oblique`）与实时 `Scatter TMz / TEz` 双站 RCS 对比后，在本地 moonc 1.0.0-rc2 下为 **54008 字节**（gzip 级别 9 为 **22266 字节**）。体积仅指模块，不含界面或回退代码。
 
 - dist/site/ 为静态站点目录。执行 `python3 -m http.server 8000 --directory dist/site` 可在本机预览。
 - dist/moonfdtd.html 内联样式、脚本、Wasm-GC 和 JS，双击即可离线运行。模块实例化失败时自动加载 JS。
