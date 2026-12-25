@@ -112,8 +112,8 @@ pub fn Ports::scatter(
 }
 
 ///|
-pub struct Contour {
-  priv ports : Ports
+struct Contour {
+  ports : Ports
 }
 
 ///|

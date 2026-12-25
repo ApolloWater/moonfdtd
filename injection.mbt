@@ -1,14 +1,14 @@
 ///|
 /// A +x plane wave in a closed total-field rectangle, driven from a
 /// separate Yee line. Keep both sides of the contour in vacuum.
-pub struct Plane {
-  priv g : Grid
-  priv l : Int32
-  priv r : Int32
-  priv b : Int32
-  priv t : Int32
-  priv e : FixedArray[Double]
-  priv h : FixedArray[Double]
+struct Plane {
+  g : Grid
+  l : Int32
+  r : Int32
+  b : Int32
+  t : Int32
+  e : FixedArray[Double]
+  h : FixedArray[Double]
 }
 
 ///|

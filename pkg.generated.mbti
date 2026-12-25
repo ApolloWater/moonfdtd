@@ -19,9 +19,7 @@ pub suberror Invalid {
 }
 
 // Types and methods
-pub struct Contour {
-  // private fields
-}
+type Contour
 pub fn Contour::far(Self, Double) -> Phasor raise Invalid
 pub fn Contour::new(Grid, Int32, Int32, Int32, Int32, Double) -> Self raise Invalid
 pub fn Contour::record(Self) -> Unit
@@ -64,9 +62,7 @@ pub fn Phasor::magnitude(Self) -> Double
 pub fn Phasor::phase(Self) -> Double
 pub fn Phasor::ratio(Self, Self) -> Self raise Invalid
 
-pub struct Plane {
-  // private fields
-}
+type Plane
 pub fn Plane::new(Grid, Int32, Int32, Int32, Int32) -> Self raise Invalid
 pub fn Plane::step(Self, Double) -> Unit raise Invalid
 
