@@ -149,3 +149,31 @@ for (let j = 0; j < 13; j++) {
 }
 assert.ok(maxOptDiff < 1e-12, 'Adjoint parity drift ' + maxOptDiff)
 console.log('verified adjoint parity maxDiff', maxOptDiff.toExponential(3), 'pred_dB', optSnap.core.predGain.toFixed(2), 'actual_dB', optSnap.core.actualGain.toFixed(2))
+
+// Dual-engine parity for modal waveguide S-parameters, port invalidation, and set_cell/finish_edit undo.
+const wgSnap = { core: {}, fallback: {} }
+for (const [label, api] of [['core', core], ['fallback', fallback]]) {
+  api.setup(1, 0, 0, 12, 24, 1.5)
+  let used = 0
+  while (used < 9800 && api.guide_info(0) < 2) {
+    api.advance(100)
+    used += 100
+  }
+  assert.equal(api.guide_info(0), 2, label + ' guide status=' + api.guide_info(0))
+  assert.ok(api.guide_info(2) < 0.03, label + ' powerErr=' + api.guide_info(2))
+  assert.ok(api.guide_info(25) > 0.01, label + ' m13 m2=' + api.guide_info(25))
+  const s = Array.from({length: 12}, (_, i) => api.port(i))
+  const m2 = Array.from({length: 6}, (_, i) => api.guide_info(20 + i))
+  assert.equal(api.paint(76, 174, 2, 2, 1.5, 1), 1)
+  assert.equal(api.guide_info(0), 3)
+  assert.equal(api.port(0), 0)
+  for (let y = 172; y <= 176; y++) for (let x = 74; x <= 78; x++) assert.equal(api.set_cell(x, y, 1.0), 1)
+  api.finish_edit()
+  assert.equal(api.guide_info(0), 0)
+  wgSnap[label] = { s, m2, perr: api.guide_info(2) }
+}
+let maxWgDiff = 0
+for (let i = 0; i < 12; i++) maxWgDiff = Math.max(maxWgDiff, Math.abs(wgSnap.core.s[i] - wgSnap.fallback.s[i]))
+for (let i = 0; i < 6; i++) maxWgDiff = Math.max(maxWgDiff, Math.abs(wgSnap.core.m2[i] - wgSnap.fallback.m2[i]))
+assert.ok(maxWgDiff < 1e-12, 'Waveguide modal parity drift ' + maxWgDiff)
+console.log('verified modal waveguide parity maxDiff', maxWgDiff.toExponential(3), 'm13_m2', wgSnap.core.m2[5].toFixed(3))

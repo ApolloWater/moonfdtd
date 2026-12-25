@@ -284,6 +284,23 @@ try {
         assert.ok(Math.abs(recomputed - liveOpt) < 0.02)
         fs.renameSync(curveFile, path.join(downloads, "moonfdtd-curve-" + key + ".csv"))
 
+        // Verify JSON snapshot export/import restores obstacle + 13-element custom phases, rejects malformed input.
+        const savedJson = await js("JSON.stringify(window.moonfdtdSnapshot.export())")
+        const savedObj = JSON.parse(savedJson)
+        assert.equal(savedObj.schema, "moonfdtd-exp-v1")
+        assert.equal(savedObj.custom_phases_deg.length, 13)
+        await click("#reset")
+        assert.equal(await js("window.moonfdtdSnapshot.import(" + JSON.stringify(savedJson) + ")"), true)
+        await wait("document.getElementById('hand').textContent === '13φ opt'", 50)
+        await mouse("mouseMoved", ...xy(130, 80))
+        await delay(50)
+        assert.equal(await read("medium"), "PEC")
+        const badRejected = await js(`(() => {
+          try { window.moonfdtdSnapshot.import('{"schema":"bad"}'); return false }
+          catch { return true }
+        })()`)
+        assert.equal(badRejected, true)
+
         // Restore ideal uniform scan, erase obstacles, verify recovery to empty reference.
         await click("#apply")
         await wait("document.getElementById('hand').textContent === '90°'", 50)
@@ -373,7 +390,25 @@ try {
           await timeAtLeast(i === 1 ? 2250 : 500)
           assert((await layout())[6] <= 1)
           if (i === 1) {
-            assert.equal(await read("window"), "Rolling DFT")
+            await wait("document.getElementById('window').textContent === 'Converged'", 450)
+            assert.match(await read("guideNote"), /Σ\|S\|²|f_c2/)
+            if (key === "site-1440-gc" || key === "site-1280-gc") await screenshot(key + "-guide")
+            const wgFile = path.join(downloads, "moonfdtd-curve.csv")
+            if (fs.existsSync(wgFile)) fs.unlinkSync(wgFile)
+            await click("#csv")
+            for (let k = 0; k < 80 && !fs.existsSync(wgFile); k++) await delay(50)
+            const wgRows = fs.readFileSync(wgFile, "utf8").trim().split("\n")
+            assert.equal(wgRows.length, 7)
+            const wHead = wgRows[0].split(",")
+            const pIdx = wHead.indexOf("power_sum"), mIdx = wHead.indexOf("propagating_modes")
+            assert.equal(wgRows[6].split(",")[mIdx], "2")
+            assert.ok(Number(wgRows[1].split(",")[pIdx]) > 0.9 && Number(wgRows[1].split(",")[pIdx]) < 1.1)
+            fs.renameSync(wgFile, path.join(downloads, "moonfdtd-guide-" + key + ".csv"))
+            // Paint PEC on IN port -> Port invalid -> Undo restores Settling.
+            await stroke(2, 76, 172, 176, 2)
+            assert.equal(await read("window"), "Port invalid")
+            await click("#undo")
+            await wait("document.getElementById('window').textContent === 'Settling'", 60)
             await stroke(1, 168, 98, 142, 5)
             assert.equal(await read("window"), "Settling")
           }

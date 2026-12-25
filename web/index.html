@@ -17,6 +17,9 @@
     <button id="pause" title="Play or pause · Space">Pause</button>
     <button id="step" title="Advance one time step">Step</button>
     <button id="reset" title="Reset fields and restore geometry">Reset</button>
+    <button id="save" title="Export experiment snapshot JSON">Save</button>
+    <button id="load" title="Import experiment snapshot JSON">Load</button>
+    <input id="file" type="file" accept="application/json,.json" hidden>
   </div>
   <div id="perf"><b id="runtime">INIT</b><span id="fps">— FPS</span><span id="rate">— Mcells/s</span></div>
   <button id="fold" title="Toggle inspector" aria-label="Toggle inspector"><svg viewBox="0 0 20 18"><path d="M2 2h16v14H2zM12 2v14"/></svg></button>
@@ -29,6 +32,7 @@
       <button data-tool="1" title="Paint dielectric"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><circle cx="10" cy="10" r="4"/></svg>Dielectric</button>
       <button data-tool="2" title="Paint perfect conductor"><svg viewBox="0 0 20 20"><path d="M2 2h16v16H2zM2 9l7-7M2 16L16 2M7 18L18 7M14 18l4-4"/></svg>Metal</button>
       <button data-tool="3" title="Restore vacuum"><svg viewBox="0 0 20 20"><path d="M2 11l9-9 7 7-9 9H8zM6 7l7 7M9 18h10"/></svg>Erase</button>
+      <button id="undo" title="Undo last brush stroke · Ctrl+Z" disabled>Undo</button>
       <select id="shape" aria-label="Brush shape"><option>Round</option><option>Square</option></select>
       <label title="Brush radius in cells">R<input id="radius" type="number" min="1" max="24" value="5" aria-label="Radius"></label>
       <label title="Brush refractive index">n<input id="ink" type="number" min="1" max="2.5" step="0.05" value="1.7" aria-label="Brush index"></label>
@@ -72,8 +76,8 @@
         </div>
       </div>
       <div id="spectra" hidden>
-        <div class="row"><span class="cyan">S21</span><span class="amber">S11</span><span id="window"></span></div>
-        <p>Six tones · straight guide reference<br>600 steps per DFT window</p>
+        <div class="row"><span class="cyan">S21</span><span class="amber">S11</span><span class="mint">M2</span><span id="window"></span></div>
+        <p id="guideNote">Modal DFT · 2-plane wave splitting<br>600 steps per cycle</p>
       </div>
       <div id="profile" hidden><span id="maximum"></span></div>
     </div>

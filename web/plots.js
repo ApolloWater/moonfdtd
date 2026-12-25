@@ -214,11 +214,48 @@ function axis(c,w,h,low,high,n,label){
 }
 function spectrum(c,w,h){
   const {x,y}=axis(c,w,h,-42,6,5,i=>((i+8)/360).toFixed(3))
+  const st=engine.guide_info(0)
   const age=engine.port(-1)
-  $('window').textContent=age<2200?'Settling':'Rolling DFT'
-  curve=[['f','S21_dB','S11_dB','steps_since_edit']]
-  if(ticks<600)return
-  for(let i=0;i<6;i++)curve.push([(8+i)/360,db(engine.port(i+6)),db(engine.port(i)),age])
+  const fc2=engine.guide_info(6)
+  const fc2Pos=(fc2*360)-8
+  if(fc2Pos>0 && fc2Pos<5){
+    c.save()
+    c.setLineDash([3,3])
+    line(c,x(fc2Pos),15,x(fc2Pos),h-23,'#7890a8aa',1)
+    c.restore()
+    text(c,'2-mode',x(fc2Pos)-3,24,'#9eb4cb','right',9)
+  }
+  let label='Settling',cls='amber'
+  if(st===1){label='Sampling';cls='amber'}
+  else if(st===2){label='Converged';cls='mint'}
+  else if(st===3){label='Port invalid';cls='warn'}
+  else if(st===4){label='Low signal';cls='warn'}
+  else if(st===5){label='Unconverged';cls='warn'}
+  $('window').textContent=label
+  $('window').className=cls
+  const valid=st!==3 && st!==4 && ticks>=600
+  curve=[['f','S21_dB','S11_dB','S21_mag','S11_mag','S21_m2_mag','S11_m2_mag','power_sum','propagating_modes','guide_status','guide_valid','drift','steps_since_edit']]
+  const drift=engine.guide_info(1)
+  if(st===3){
+    $('guideNote').textContent='Blocked: keep IN/OUT port planes & walls clear'
+    $('guideNote').className='warn'
+    return
+  }
+  if(!valid){
+    $('guideNote').textContent='Modal DFT · 2-plane wave splitting · '+Math.min(100,Math.round(age/6))+'% win'
+    $('guideNote').className=''
+    return
+  }
+  let pMin=99,pMax=0
+  for(let i=0;i<6;i++){
+    const f=(8+i)/360
+    const s11=engine.port(i),s21=engine.port(i+6)
+    const r2=engine.guide_info(40+i),t2=engine.guide_info(30+i)
+    const ps=engine.guide_info(10+i)
+    if(ps>0){pMin=Math.min(pMin,ps);pMax=Math.max(pMax,ps)}
+    const modes=f>fc2?2:1
+    curve.push([f,db(s21),db(s11),s21,s11,t2,r2,ps,modes,st,st===2?1:0,drift,age])
+  }
   for(const k of [1,2]){
     const coords=curve.slice(1).map((r,i)=>[x(i),y(r[k])])
     const color=k===1?blue:gold
@@ -226,6 +263,18 @@ function spectrum(c,w,h){
     c.fillStyle=color
     for(const [a,b] of coords)c.fillRect(a-2,b-2,4,4)
   }
+  for(let i=0;i<6;i++){
+    const m2=engine.guide_info(20+i)
+    if(m2>1e-4){
+      const px=x(i),py=y(db(m2))
+      line(c,px,y(-42),px,py,'#5ef2a677',1.4)
+      c.fillStyle=mint
+      c.beginPath();c.arc(px,py,3,0,Math.PI*2);c.fill()
+    }
+  }
+  const pTxt=pMax>0?'Σ|S|² '+pMin.toFixed(3)+'–'+pMax.toFixed(3):'Modal DFT'
+  $('guideNote').textContent=pTxt+' · f_c2 '+fc2.toFixed(4)
+  $('guideNote').className=st===2?'':'dim'
 }
 function profile(c,w,h){
   const values=Array.from({length:213},(_,i)=>engine.field(266,i+14,1))

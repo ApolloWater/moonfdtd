@@ -12,6 +12,10 @@ pub fn elem_phase(Int32) -> Double
 
 pub fn field(Int32, Int32, Int32) -> Double
 
+pub fn finish_edit() -> Unit
+
+pub fn guide_info(Int32) -> Double
+
 pub fn ntff_before(Int32) -> Double
 
 pub fn ntff_info(Int32) -> Double
@@ -37,6 +41,10 @@ pub fn port(Int32) -> Double
 pub fn probe(Int32, Int32) -> Unit
 
 pub fn scan(Double) -> Int32
+
+pub fn set_cell(Int32, Int32, Double) -> Int32
+
+pub fn set_phase(Int32, Double) -> Unit
 
 pub fn setup(Int32, Int32, Double, Int32, Double, Double) -> Unit
 

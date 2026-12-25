@@ -165,7 +165,13 @@ function render(){
     const lineX=ox+(scene===1?32.5:38.5)*cell
     const a=scene===1?161:22,b=scene===1?188:219
     line(c,lineX,oy+a*cell,lineX,oy+b*cell,gold,2)
-    if(scene===1){marker(c,76,174,'IN',gold);marker(c,274,66,'OUT',gold)}
+    if(scene===1){
+      const pCol=engine.guide_info(0)===3?warn:gold
+      line(c,ox+76.5*cell,oy+161*cell,ox+76.5*cell,oy+188*cell,pCol,2.2)
+      line(c,ox+274.5*cell,oy+53*cell,ox+274.5*cell,oy+80*cell,pCol,2.2)
+      text(c,'IN',ox+79*cell,oy+158*cell,pCol,'left',10)
+      text(c,'OUT',ox+277*cell,oy+50*cell,pCol,'left',10)
+    }
   }
   if(scene>=2){
     c.setLineDash([4,4]);line(c,ox+266*cell,oy+14*cell,ox+266*cell,oy+226*cell,'#f8fafbc0')

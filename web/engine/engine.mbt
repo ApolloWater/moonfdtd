@@ -218,7 +218,7 @@ pub fn paint(
     interior=true,
   )
   if lab.guide is Some(g) {
-    g.edited = lab.ticks
+    g.on_edit(lab.grid, lab.ticks)
   }
   if lab.scene == 0 {
     if lab.array is Some(am) {
@@ -226,6 +226,46 @@ pub fn paint(
     }
   }
   1
+}
+
+///|
+#export_name("set_cell")
+pub fn set_cell(x : Int32, y : Int32, index : Double) -> Int32 {
+  if x < 14 || x >= WIDTH - 14 || y < 14 || y >= HEIGHT - 14 {
+    return 0
+  }
+  if index == 0.0 {
+    try! lab.grid.medium(x, y, 1.0, pec=true)
+    return 1
+  }
+  if index >= 1.0 && index <= 2.5 {
+    try! lab.grid.medium(x, y, index * index)
+    return 1
+  }
+  0
+}
+
+///|
+#export_name("finish_edit")
+pub fn finish_edit() -> Unit {
+  if lab.guide is Some(g) {
+    g.on_edit(lab.grid, lab.ticks)
+  }
+  if lab.scene == 0 {
+    if lab.array is Some(am) {
+      am.on_paint(lab.grid)
+    }
+  }
+}
+
+///|
+#export_name("set_phase")
+pub fn set_phase(j : Int32, deg : Double) -> Unit {
+  if j < 0 || j >= 13 || !deg.is_finite() {
+    return
+  }
+  lab.elem_phase[j] = wrap_pi(deg * RAD)
+  lab.custom_phases = true
 }
 
 ///|

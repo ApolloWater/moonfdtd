@@ -29,7 +29,11 @@ jobs:
             moon run examples/pulse --target "$target" --frozen --deny-warn
           done
       - name: Check analytic references and cross-target drift
-        run: python3 verification/check.py
+        run: |
+          python3 verification/check.py
+          python3 verification/ntff_check.py
+          python3 verification/adjoint_check.py
+          python3 verification/guide_check.py
       - name: Exercise both browser engines
         run: |
           python3 web/build.py
