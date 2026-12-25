@@ -1,12 +1,15 @@
-# 0.2.0 求解器基准
+# 0.3.0 求解器基准
 
 ## 复现方法
 
-在包含历史提交 `33232d1` 的完整检出中执行下列命令。需要 Git、tar、Python 3.10 或以上、MoonBit、C 编译器和 Node.js。两个 Python 脚本均仅使用标准库。
+在包含历史提交 `33232d1` 的完整检出中执行下列命令。需要 Git、tar、Python 3.10 或以上、MoonBit、C 编译器和 Node.js。所有 Python 验证脚本均仅使用标准库。
 
 ```sh
 python3 verification/speed.py
 python3 verification/check.py
+python3 verification/ntff_check.py
+python3 verification/adjoint_check.py
+python3 verification/guide_check.py
 python3 web/build.py
 node verification/engines.mjs
 ```
@@ -33,8 +36,9 @@ node verification/engines.mjs
 | --- | ---: | ---: |
 | 0.1.0 | 13917 | 6032 |
 | 0.2.0 | 22016 | 9524 |
+| 0.3.0 | 45539 | 19088 |
 
-对 web/engine 的 release 文件单独计量，gzip 的 mtime 固定为零。新增材质编辑、能量诊断、波导参照和滚动频谱增加了体积。浏览器以 336 × 240 主网格运行。Wasm-GC 在专用线性内存中保留 5 页，以 Float32 写出 80640 个值，JS 复用同一视图。求解时使用 Double。每次导出仍需遍历网格和颜色映射。界面的 Mcells/s 只按主网格和实际推进步数计算，分母包含绘图和等待下一帧的时间，不计参照波导的格点。
+对 web/engine 的 release 文件单独计量，gzip 的 mtime 固定为零。0.3.0 表格值为本地 `moonc 1.0.0-rc2` 实测（GitHub Actions `moonc 1.0.0-rc3` 为 **45506** 字节，gzip 级别 9 为 **19052** 字节）。新增实时全波闭面 NTFF、离散伴随互易优化器、双平面模态波导 S 参数及快照状态增加了体积。浏览器以 336 × 240 主网格运行；0.3.0 波导实验不再使用第二条直波导参照网格。Wasm-GC 在专用线性内存中保留 5 页，以 Float32 写出 80640 个值，JS 复用同一视图。求解时使用 Double。每次导出仍需遍历网格和颜色映射。界面的 Mcells/s 只按主网格和实际推进步数计算，分母包含绘图和等待下一帧的时间。
 
 ## 物理复算
 
